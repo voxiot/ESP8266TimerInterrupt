@@ -4,6 +4,7 @@
   Written by Khoi Hoang
 
   Built by Khoi Hoang https://github.com/khoih-prog/ESP8266TimerInterrupt
+  Fork: https://github.com/voxiot/ESP8266TimerInterrupt
   Licensed under MIT license
 *****************************************************************************************************************************/
 
@@ -23,9 +24,10 @@
 #define USING_TIM_DIV16               false           // for medium time and medium accurate timer
 #define USING_TIM_DIV256              true            // for longest timer but least accurate. Default
 
-// Can be included as many times as necessary, without `Multiple Definitions` Linker Error
+// Can be included in as many files as necessary, without `Multiple Definitions` Linker Error:
+// all functions are inline, so both ".h" and ".hpp" headers are safe to include anywhere
 #include "ESP8266TimerInterrupt.h"
-#include "ESP8266_ISR_Timer.hpp"
+#include "ESP8266_ISR_Timer.h"
 
 extern ESP8266_ISR_Timer ISR_Timer;  // declaration of the global variable ISRTimer
 

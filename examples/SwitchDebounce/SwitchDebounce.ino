@@ -4,6 +4,7 @@
   Written by Khoi Hoang
 
   Built by Khoi Hoang https://github.com/khoih-prog/ESP8266TimerInterrupt
+  Fork: https://github.com/voxiot/ESP8266TimerInterrupt
   Licensed under MIT license
 
   The ESP8266 timers are badly designed, using only 23-bit counter along with maximum 256 prescaler. They're only better than UNO / Mega.

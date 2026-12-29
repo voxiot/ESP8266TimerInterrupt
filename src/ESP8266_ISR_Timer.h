@@ -4,6 +4,7 @@
   Written by Khoi Hoang
 
   Built by Khoi Hoang https://github.com/khoih-prog/ESP8266TimerInterrupt
+  Fork: https://github.com/voxiot/ESP8266TimerInterrupt
   Licensed under MIT license
 
   The ESP8266 timers are badly designed, using only 23-bit counter along with maximum 256 prescaler. They're only better than UNO / Mega.
@@ -46,6 +47,8 @@
 #ifndef ISR_TIMER_GENERIC_H
 #define ISR_TIMER_GENERIC_H
 
+// All functions are inline, so this header (and ESP8266_ISR_Timer.hpp) can be included in as many
+// files as necessary, without `Multiple Definitions` Linker Error
 #include "ESP8266_ISR_Timer.hpp"
 #include "ESP8266_ISR_Timer-Impl.h"
 

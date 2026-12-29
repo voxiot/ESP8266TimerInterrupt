@@ -4,6 +4,7 @@
   Written by Khoi Hoang
 
   Built by Khoi Hoang https://github.com/khoih-prog/ESP32TimerInterrupt
+  Fork: https://github.com/voxiot/ESP8266TimerInterrupt
   Licensed under MIT license
 
   The ESP32, ESP32_S2, ESP32_S3, ESP32_C3 have two timer groups, TIMER_GROUP_0 and TIMER_GROUP_1

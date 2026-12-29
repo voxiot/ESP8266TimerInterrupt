@@ -4,6 +4,7 @@
   Written by Khoi Hoang
 
   Built by Khoi Hoang https://github.com/khoih-prog/ESP32TimerInterrupt
+  Fork: https://github.com/voxiot/ESP8266TimerInterrupt
   Licensed under MIT license
 
   The ESP32, ESP32_S2, ESP32_S3, ESP32_C3 have two timer groups, TIMER_GROUP_0 and TIMER_GROUP_1
@@ -56,6 +57,8 @@
 #ifndef ISR_TIMER_GENERIC_H
 #define ISR_TIMER_GENERIC_H
 
+// All functions are inline, so this header (and ESP32_ISR_Timer.hpp) can be included in as many
+// files as necessary, without `Multiple Definitions` Linker Error
 #include "ESP32_ISR_Timer.hpp"
 #include "ESP32_ISR_Timer-Impl.h"
 

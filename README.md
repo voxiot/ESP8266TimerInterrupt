@@ -1,10 +1,10 @@
 # ESP8266TimerInterrupt Library
 
 [![arduino-library-badge](https://www.ardu-badge.com/badge/ESP8266TimerInterrupt.svg?)](https://www.ardu-badge.com/ESP8266TimerInterrupt)
-[![GitHub release](https://img.shields.io/github/release/khoih-prog/ESP8266TimerInterrupt.svg)](https://github.com/khoih-prog/ESP8266TimerInterrupt/releases)
-[![GitHub](https://img.shields.io/github/license/mashape/apistatus.svg)](https://github.com/khoih-prog/ESP8266TimerInterrupt/blob/master/LICENSE)
+[![GitHub release](https://img.shields.io/github/release/voxiot/ESP8266TimerInterrupt.svg)](https://github.com/voxiot/ESP8266TimerInterrupt/releases)
+[![GitHub](https://img.shields.io/github/license/mashape/apistatus.svg)](https://github.com/voxiot/ESP8266TimerInterrupt/blob/master/LICENSE)
 [![contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](#Contributing)
-[![GitHub issues](https://img.shields.io/github/issues/khoih-prog/ESP8266TimerInterrupt.svg)](http://github.com/khoih-prog/ESP8266TimerInterrupt/issues)
+[![GitHub issues](https://img.shields.io/github/issues/voxiot/ESP8266TimerInterrupt.svg)](https://github.com/voxiot/ESP8266TimerInterrupt/issues)
 
 
 <a href="https://www.buymeacoffee.com/khoihprog6" title="Donate to my libraries using BuyMeACoffee"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Donate to my libraries using BuyMeACoffee" style="height: 50px !important;width: 181px !important;" ></a>
@@ -15,7 +15,7 @@
 
 ## Table of Contents
 
-* [Important Change from v2.0.0](#Important-Change-from-v200)
+* [Important Change from v2.0.1](#important-change-from-v201)
 * [Why do we need this ESP8266TimerInterrupt library](#why-do-we-need-this-esp8266timerinterrupt-library)
   * [Features](#features)
   * [Why using ISR-based Hardware Timer Interrupt is better](#why-using-isr-based-hardware-timer-interrupt-is-better)
@@ -27,7 +27,7 @@
   * [Use Arduino Library Manager](#use-arduino-library-manager)
   * [Manual Install](#manual-install)
   * [VS Code & PlatformIO](#vs-code--platformio)
-* [HOWTO Fix `Multiple Definitions` Linker Error](#howto-fix-multiple-definitions-linker-error)
+* [Fixed: `Multiple Definitions` Linker Error](#fixed-multiple-definitions-linker-error)
 * [HOWTO Use PWM analogWrite() with ESP8266 running Timer1 Interrupt](#howto-use-pwm-analogwrite-with-esp8266-running-timer1-interrupt)
   * [1. ESP8266 has only 2 hardware timers, named Timer0 and Timer1](#1-esp8266-has-only-2-hardware-timers-named-timer0-and-timer1)
   * [2. ESP8266 hardware timers' functions](#2-esp8266-hardware-timers-functions)
@@ -74,15 +74,17 @@
 ---
 ---
 
-### Important Change from v2.0.0
+### Important Change from v2.0.1
 
-Please have a look at [HOWTO Fix `Multiple Definitions` Linker Error](#howto-fix-multiple-definitions-linker-error)
+**No more `Multiple Definitions` Linker Error and no more include workaround.** From v2.0.1 on, every function defined in `ESP8266_ISR_Timer-Impl.h` (and `ESP32_ISR_Timer-Impl.h`) is `inline`. You can include `ESP8266TimerInterrupt.h` and `ESP8266_ISR_Timer.h` (or `ESP8266_ISR_Timer.hpp`) in as many `.h`, `.cpp` or `.ino` files as you need, without any special care.
+
+See [Fixed: `Multiple Definitions` Linker Error](#fixed-multiple-definitions-linker-error) for details.
 
 
 ---
 ---
 
-### Why do we need this [ESP8266TimerInterrupt library](https://github.com/khoih-prog/ESP8266TimerInterrupt)
+### Why do we need this [ESP8266TimerInterrupt library](https://github.com/voxiot/ESP8266TimerInterrupt)
 
 ### Features
 
@@ -153,14 +155,14 @@ The catch is **your function is now part of an ISR (Interrupt Service Routine), 
 
 ### Use Arduino Library Manager
 
-The best and easiest way is to use `Arduino Library Manager`. Search for [**ESP8266TimerInterrupt**](https://github.com/khoih-prog/ESP8266TimerInterrupt), then select / install the latest version.
+The best and easiest way is to use `Arduino Library Manager`. Search for [**ESP8266TimerInterrupt**](https://github.com/voxiot/ESP8266TimerInterrupt), then select / install the latest version.
 You can also use this link [![arduino-library-badge](https://www.ardu-badge.com/badge/ESP8266TimerInterrupt.svg?)](https://www.ardu-badge.com/ESP8266TimerInterrupt) for more detailed instructions.
 
 ### Manual Install
 
 Another way to install is to:
 
-1. Navigate to [**ESP8266TimerInterrupt**](https://github.com/khoih-prog/ESP8266TimerInterrupt) page.
+1. Navigate to [**ESP8266TimerInterrupt**](https://github.com/voxiot/ESP8266TimerInterrupt) page.
 2. Download the latest release `ESP8266TimerInterrupt-master.zip`.
 3. Extract the zip file to `ESP8266TimerInterrupt-master` directory 
 4. Copy whole `ESP8266TimerInterrupt-master` folder to Arduino libraries' directory such as `~/Arduino/libraries/`.
@@ -169,33 +171,26 @@ Another way to install is to:
 
 1. Install [VS Code](https://code.visualstudio.com/)
 2. Install [PlatformIO](https://platformio.org/platformio-ide)
-3. Install [**ESP8266TimerInterrupt** library](https://registry.platformio.org/libraries/khoih-prog/ESP8266TimerInterrupt) by using [Library Manager](https://registry.platformio.org/libraries/khoih-prog/ESP8266TimerInterrupt/installation). Search for **ESP8266TimerInterrupt** in [Platform.io Author's Libraries](https://platformio.org/lib/search?query=author:%22Khoi%20Hoang%22)
+3. Install the [**ESP8266TimerInterrupt** library](https://github.com/voxiot/ESP8266TimerInterrupt) from this fork by adding `https://github.com/voxiot/ESP8266TimerInterrupt.git` to `lib_deps` in your `platformio.ini`
 4. Use included [platformio.ini](platformio/platformio.ini) file from examples to ensure that all dependent libraries will installed automatically. Please visit documentation for the other options and examples at [Project Configuration File](https://docs.platformio.org/page/projectconf.html)
 
 ---
 ---
 
-### HOWTO Fix `Multiple Definitions` Linker Error
+### Fixed: `Multiple Definitions` Linker Error
 
-The current library implementation, using `xyz-Impl.h` instead of standard `xyz.cpp`, possibly creates certain `Multiple Definitions` Linker error in certain use cases.
+Up to v1.6.0 the library implementation lived in `xyz-Impl.h` instead of a standard `xyz.cpp`, and its functions were not `inline`. Because of that naming scheme (`.hpp` = declaration only, `.h` = declaration + implementation), including `ESP8266_ISR_Timer.h` in more than one `.h`, `.cpp` or `.ino` file produced a `Multiple Definitions` Linker Error, unless you included `ESP8266_ISR_Timer.h` in exactly one file and `ESP8266_ISR_Timer.hpp` in all the others.
 
-You can use
-
-```cpp
-#include "ESP8266TimerInterrupt.h"             //https://github.com/khoih-prog/ESP8266TimerInterrupt
-#include "ESP8266_ISR_Timer.hpp"               //https://github.com/khoih-prog/ESP8266TimerInterrupt
-```
-
-in many files. But be sure to use the following `#include <ESP8266_ISR_Timer.h>` **in just 1 `.h`, `.cpp` or `.ino` file**, which must **not be included in any other file**, to avoid `Multiple Definitions` Linker Error
+From v2.0.1 on, every function defined in `ESP8266_ISR_Timer-Impl.h` (and `ESP32_ISR_Timer-Impl.h`) is `inline`, so both `.h` and `.hpp` headers are safe to include in any number of files:
 
 ```cpp
-// To be included only in main(), .ino with setup() to avoid `Multiple Definitions` Linker Error
-#include "ESP8266_ISR_Timer.h"                //https://github.com/khoih-prog/ESP8266TimerInterrupt
+#include "ESP8266TimerInterrupt.h"             //https://github.com/voxiot/ESP8266TimerInterrupt
+#include "ESP8266_ISR_Timer.h"                 //https://github.com/voxiot/ESP8266TimerInterrupt
+// or
+#include "ESP8266_ISR_Timer.hpp"               //same declarations, still supported
 ```
 
-Check the new [**multiFileProject** example](examples/multiFileProject) for a `HOWTO` demo.
-
-Have a look at the discussion in [Different behaviour using the src_cpp or src_h lib #80](https://github.com/khoih-prog/ESPAsync_WiFiManager/discussions/80)
+No workaround is needed anymore. Check the [**multiFileProject** example](examples/multiFileProject), which includes the same headers from `.ino`, `.h` and `.cpp` files without any special care.
 
 ---
 ---
@@ -209,12 +204,12 @@ Please have a look at [ESP8266TimerInterrupt Issue 8: **ESP8266Timer and PWM -->
 #### 2. ESP8266 hardware timers' functions
 
 - Timer0 has been used for WiFi and it's not advisable to use while using WiFi (if not using WiFi, why select ESP8266 ??)
-- Timer1 is used by this [**ESP8266TimerInterrupt Library**](https://github.com/khoih-prog/ESP8266TimerInterrupt)
+- Timer1 is used by this [**ESP8266TimerInterrupt Library**](https://github.com/voxiot/ESP8266TimerInterrupt)
 
 #### 3. How to use PWM analogWrite() functions while using this library
 
-  1. If possible, use software timer instead of [**ESP8266TimerInterrupt Hardware Timer1**](https://github.com/khoih-prog/ESP8266TimerInterrupt) 
-  2. If using [**ESP8266TimerInterrupt Hardware Timer1**](https://github.com/khoih-prog/ESP8266TimerInterrupt) is a must, you can either
+  1. If possible, use software timer instead of [**ESP8266TimerInterrupt Hardware Timer1**](https://github.com/voxiot/ESP8266TimerInterrupt)
+  2. If using [**ESP8266TimerInterrupt Hardware Timer1**](https://github.com/voxiot/ESP8266TimerInterrupt) is a must, you can either
   - use external DAC such as AD5662, AD5667, AD5696.
   - use software PWM such as mentioned in [ESP8266 PWM REVISITED (AND REIMPLEMENTED)](https://lurchi.wordpress.com/2016/06/29/esp8266-pwm-revisited-and-reimplemented/)
   
@@ -429,7 +424,7 @@ void setup()
 
 ### 2.4 Set One-Shot Hardware Timer Interval
 
-https://github.com/khoih-prog/ESP8266TimerInterrupt/blob/f497e733eda4a749067e037747c73d8c188a59d9/examples/ISR_16_Timers_Array_OneShot/ISR_16_Timers_Array_OneShot.ino#L414-L421
+https://github.com/voxiot/ESP8266TimerInterrupt/blob/f497e733eda4a749067e037747c73d8c188a59d9/examples/ISR_16_Timers_Array_OneShot/ISR_16_Timers_Array_OneShot.ino#L414-L421
 
 
 ---
@@ -454,7 +449,7 @@ https://github.com/khoih-prog/ESP8266TimerInterrupt/blob/f497e733eda4a749067e037
 
 ### Example [Change_Interval](examples/Change_Interval)
 
-https://github.com/khoih-prog/ESP8266TimerInterrupt/blob/f497e733eda4a749067e037747c73d8c188a59d9/examples/Change_Interval/Change_Interval.ino#L32-L130
+https://github.com/voxiot/ESP8266TimerInterrupt/blob/f497e733eda4a749067e037747c73d8c188a59d9/examples/Change_Interval/Change_Interval.ino#L32-L130
 
 
 ---
@@ -468,7 +463,7 @@ The following is the sample terminal output when running example [TimerInterrupt
 
 ```
 Starting TimerInterruptTest on ESP8266_NODEMCU_ESP12E
-ESP8266TimerInterrupt v1.6.0
+ESP8266TimerInterrupt v2.0.1
 CPU Frequency = 160 MHz
 ESP8266TimerInterrupt: _fre = 312500.00, _count = 312500
 Starting  ITimer OK, millis() = 262
@@ -499,7 +494,7 @@ The following is the sample terminal output when running example [Change_Interva
 
 ```
 Starting Change_Interval on ESP8266_NODEMCU_ESP12E
-ESP8266TimerInterrupt v1.6.0
+ESP8266TimerInterrupt v2.0.1
 CPU Frequency = 160 MHz
 Starting  ITimer OK, millis() = 162
 Time = 10001, TimerCount = 19
@@ -538,7 +533,7 @@ The following is the sample terminal output when running example [ISR_16_Timers_
 
 ```
 Starting ISR_16_Timers_Array on ESP8266_NODEMCU_ESP12E
-ESP8266TimerInterrupt v1.6.0
+ESP8266TimerInterrupt v2.0.1
 CPU Frequency = 160 MHz
 Starting ITimer OK, millis() = 175
 1s: Delta ms = 1003, ms = 1178
@@ -611,7 +606,7 @@ The following is the sample terminal output when running example [ISR_16_Timers_
 
 ```
 Starting ISR_16_Timers_Array_Complex on ESP8266_NODEMCU_ESP12E
-ESP8266TimerInterrupt v1.6.0
+ESP8266TimerInterrupt v2.0.1
 CPU Frequency = 160 MHz
 Starting ITimer OK, millis() = 177
 SimpleTimer : 2, ms : 10179, Dms : 10000
@@ -761,7 +756,7 @@ The following is the sample terminal output when running example [ISR_16_Timers_
 
 ```
 Starting ISR_16_Timers_Array_OneShot on ESP8266_NODEMCU_ESP12E
-ESP8266TimerInterrupt v1.6.0
+ESP8266TimerInterrupt v2.0.1
 CPU Frequency = 160 MHz
 Starting ITimer OK, millis() = 365
 1s: Delta ms = 1002, ms = 1367
@@ -821,7 +816,7 @@ Sometimes, the library will only work if you update the board core to the latest
 
 ### Issues
 
-Submit issues to: [ESP8266TimerInterrupt issues](https://github.com/khoih-prog/ESP8266TimerInterrupt/issues)
+Submit issues to: [ESP8266TimerInterrupt issues](https://github.com/voxiot/ESP8266TimerInterrupt/issues)
 
 ---
 ---
@@ -852,13 +847,14 @@ Submit issues to: [ESP8266TimerInterrupt issues](https://github.com/khoih-prog/E
 16. Fix `ESP8266_ISR_Timer` and `ESP32_ISR_Timer` reentrancy, nesting-safe critical sections, `delay == 0` rejection, `enableAll()` / `disableAll()` for finite timers, and zero-initialization
 17. Add host-side unit tests in [tests/host](tests/host) and PlatformIO example build scripts in [tests/pio](tests/pio)
 18. Update `multiFileProject` and `ISR_16_Timers_Array_OneShot` examples for ISR-safe `Serial.print()` usage and one-shot re-arming
+19. Fix `Multiple Definitions` Linker Error at the root: make all functions in `ESP8266_ISR_Timer-Impl.h` / `ESP32_ISR_Timer-Impl.h` `inline`, so no `.h` / `.hpp` include workaround is needed anymore
 
 ---
 ---
 
 ## Contributions and thanks
 
-1. Thanks to [Holger Lembke](https://github.com/holgerlembke) to report [ESP8266TimerInterrupt Issue 8: **ESP8266Timer and PWM --> wdt reset**](https://github.com/khoih-prog/ESP8266TimerInterrupt/issues/8), leading to the [HOWTO Use PWM analogWrite() with ESP8266 running Timer1 Interrupt](https://github.com/khoih-prog/ESP8266TimerInterrupt#howto-use-pwm-analogwrite-with-esp8266-running-timer1-interrupt) notes.
+1. Thanks to [Holger Lembke](https://github.com/holgerlembke) to report [ESP8266TimerInterrupt Issue 8: **ESP8266Timer and PWM --> wdt reset**](https://github.com/khoih-prog/ESP8266TimerInterrupt/issues/8), leading to the [HOWTO Use PWM analogWrite() with ESP8266 running Timer1 Interrupt](https://github.com/voxiot/ESP8266TimerInterrupt#howto-use-pwm-analogwrite-with-esp8266-running-timer1-interrupt) notes.
 2. Thanks to [Eugene](https://github.com/RushOnline) to make bug-fixing PR and discussion in [bugfix: reattachInterrupt() pass wrong frequency value to setFrequency() #19](https://github.com/khoih-prog/ESP8266TimerInterrupt/pull/19), leading to v1.5.0
 3. Thanks to [absalom-muc](https://github.com/absalom-muc) to make enhancement request in [One shot operating mode #20](https://github.com/khoih-prog/ESP8266TimerInterrupt/issues/20), leading to v1.6.0 to add example to demo how to use `one-shot ISR-based timer`
 
@@ -885,7 +881,7 @@ If you want to contribute to this project:
 
 ## License
 
-- The library is licensed under [MIT](https://github.com/khoih-prog/ESP8266TimerInterrupt/blob/master/LICENSE)
+- The library is licensed under [MIT](https://github.com/voxiot/ESP8266TimerInterrupt/blob/master/LICENSE)
 
 ---
 

@@ -1,10 +1,10 @@
 # ESP8266TimerInterrupt Library
 
 [![arduino-library-badge](https://www.ardu-badge.com/badge/ESP8266TimerInterrupt.svg?)](https://www.ardu-badge.com/ESP8266TimerInterrupt)
-[![GitHub release](https://img.shields.io/github/release/khoih-prog/ESP8266TimerInterrupt.svg)](https://github.com/khoih-prog/ESP8266TimerInterrupt/releases)
-[![GitHub](https://img.shields.io/github/license/mashape/apistatus.svg)](https://github.com/khoih-prog/ESP8266TimerInterrupt/blob/master/LICENSE)
+[![GitHub release](https://img.shields.io/github/release/voxiot/ESP8266TimerInterrupt.svg)](https://github.com/voxiot/ESP8266TimerInterrupt/releases)
+[![GitHub](https://img.shields.io/github/license/mashape/apistatus.svg)](https://github.com/voxiot/ESP8266TimerInterrupt/blob/master/LICENSE)
 [![contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](#Contributing)
-[![GitHub issues](https://img.shields.io/github/issues/khoih-prog/ESP8266TimerInterrupt.svg)](http://github.com/khoih-prog/ESP8266TimerInterrupt/issues)
+[![GitHub issues](https://img.shields.io/github/issues/voxiot/ESP8266TimerInterrupt.svg)](https://github.com/voxiot/ESP8266TimerInterrupt/issues)
 
 
 <a href="https://www.buymeacoffee.com/khoihprog6" title="Donate to my libraries using BuyMeACoffee"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Donate to my libraries using BuyMeACoffee" style="height: 50px !important;width: 181px !important;" ></a>
@@ -14,6 +14,7 @@
 ---
 
 * [Changelog](#changelog)
+  * [Releases v2.0.1](#releases-v201)
   * [Releases v2.0.0](#releases-v200)
   * [Releases v1.6.0](#releases-v160)
   * [Releases v1.5.0](#releases-v150)
@@ -30,6 +31,13 @@
 ---
 
 ## Changelog
+
+### Releases v2.0.1
+
+1. Fix the `Multiple Definitions` Linker Error at the root: all member functions defined out-of-line in `ESP8266_ISR_Timer-Impl.h` / `ESP32_ISR_Timer-Impl.h` are now `inline`. `ESP8266_ISR_Timer.h` / `ESP32_ISR_Timer.h` (and the `.hpp` headers) can be included in any number of `.h`, `.cpp` or `.ino` files, so the `HOWTO Fix Multiple Definitions Linker Error` workaround is no longer needed. The `multiFileProject` example was simplified accordingly
+2. Add multi-translation-unit link tests to `tests/host` (`test_multi_tu*`, `test_esp32_multi_tu*`)
+3. Update the `ESP8266_TIMER_INTERRUPT_VERSION` macros (still `v1.6.0`) to `v2.0.1`
+4. Fork metadata: `maintainer` changed to Guilherme Roberge Daleffe, and the `url` / `repository` / `homepage` fields, badges and documentation links now point to [https://github.com/voxiot/ESP8266TimerInterrupt](https://github.com/voxiot/ESP8266TimerInterrupt). Original author Khoi Hoang is kept in `author` / `authors`, copyright and source headers (`Fork:` line added)
 
 ### Releases v2.0.0
 

@@ -24,10 +24,12 @@ if (Test-Path $buildDir)
 New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 
 $tests = @(
-  @{ Name = 'test_driver';          Stubs = 'stubs';       Define = 'ESP8266' },
-  @{ Name = 'test_isr_timer';       Stubs = 'stubs';       Define = 'ESP8266' },
-  @{ Name = 'test_esp32_timer';     Stubs = 'esp32_stubs'; Define = 'ESP32'   },
-  @{ Name = 'test_esp32_isr_timer'; Stubs = 'esp32_stubs'; Define = 'ESP32'   }
+  @{ Name = 'test_driver';          Stubs = 'stubs';       Define = 'ESP8266'; Sources = @('test_driver.cpp') },
+  @{ Name = 'test_isr_timer';       Stubs = 'stubs';       Define = 'ESP8266'; Sources = @('test_isr_timer.cpp') },
+  @{ Name = 'test_multi_tu';        Stubs = 'stubs';       Define = 'ESP8266'; Sources = @('test_multi_tu_main.cpp', 'test_multi_tu_other.cpp') },
+  @{ Name = 'test_esp32_timer';     Stubs = 'esp32_stubs'; Define = 'ESP32';   Sources = @('test_esp32_timer.cpp') },
+  @{ Name = 'test_esp32_isr_timer'; Stubs = 'esp32_stubs'; Define = 'ESP32';   Sources = @('test_esp32_isr_timer.cpp') },
+  @{ Name = 'test_esp32_multi_tu';  Stubs = 'esp32_stubs'; Define = 'ESP32';   Sources = @('test_esp32_multi_tu_main.cpp', 'test_esp32_multi_tu_other.cpp') }
 )
 
 $failed = 0
@@ -40,9 +42,11 @@ if ($gxx)
     $stubDir = Join-Path $testDir $t.Stubs
     $exe     = Join-Path $buildDir ($t.Name + '.exe')
 
-    Write-Host "== Building $($t.Name).cpp (g++) =="
+    $gxxSources = @($t.Sources | ForEach-Object { Join-Path $testDir $_ })
+
+    Write-Host "== Building $($t.Name) (g++) =="
     & $gxx.Source -std=c++17 -Wall -Wno-unused-variable -I $stubDir -I $srcDir "-D$($t.Define)" -DARDUINO=10819 `
-      (Join-Path $testDir ($t.Name + '.cpp')) -o $exe
+      $gxxSources -o $exe
 
     if ($LASTEXITCODE -ne 0)
     {
@@ -98,22 +102,22 @@ else
   foreach ($t in $tests)
   {
     $stubDir = Join-Path $testDir $t.Stubs
-    $srcFile = Join-Path $testDir ($t.Name + '.cpp')
     $objDir  = Join-Path $buildDir $t.Name
     $exe     = Join-Path $buildDir ($t.Name + '.exe')
     $bat     = Join-Path $buildDir ($t.Name + '.bat')
+    $srcList = (@($t.Sources) | ForEach-Object { '"' + (Join-Path $testDir $_) + '"' }) -join ' '
 
     New-Item -ItemType Directory -Force -Path $objDir | Out-Null
 
     $batContent = @"
 @echo off
 call "$vcvars" >nul
-cl /nologo /EHsc /std:c++23 /W3 /I"$stubDir" /I"$srcDir" /DARDUINO=10819 /D$($t.Define) /Fo"$objDir\\" /Fe"$exe" "$srcFile"
+cl /nologo /EHsc /std:c++23 /W3 /I"$stubDir" /I"$srcDir" /DARDUINO=10819 /D$($t.Define) /Fo"$objDir\\" /Fe"$exe" $srcList
 "@
 
     Set-Content -Path $bat -Value $batContent -Encoding ASCII
 
-    Write-Host "== Building $($t.Name).cpp (MSVC) =="
+    Write-Host "== Building $($t.Name) (MSVC) =="
     & $env:ComSpec /c $bat
 
     if ($LASTEXITCODE -ne 0)

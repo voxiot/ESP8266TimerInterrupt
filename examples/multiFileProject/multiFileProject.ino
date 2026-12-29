@@ -4,6 +4,7 @@
   Written by Khoi Hoang
 
   Built by Khoi Hoang https://github.com/khoih-prog/ESP8266TimerInterrupt
+  Fork: https://github.com/voxiot/ESP8266TimerInterrupt
   Licensed under MIT license
 *****************************************************************************************************************************/
 
@@ -16,11 +17,8 @@
 #define ESP8266_TIMER_INTERRUPT_VERSION_MIN_TARGET      "ESP8266TimerInterrupt v1.6.0"
 #define ESP8266_TIMER_INTERRUPT_VERSION_MIN             1006000
 
+// Already includes "ESP8266TimerInterrupt.h" and "ESP8266_ISR_Timer.h"
 #include "multiFileProject.h"
-
-// To be included only in main(), .ino with setup() to avoid `Multiple Definitions` Linker Error
-#include "ESP8266TimerInterrupt.h"
-#include "ESP8266_ISR_Timer.h"
 
 volatile uint32_t doingSomething1Count = 0;
 

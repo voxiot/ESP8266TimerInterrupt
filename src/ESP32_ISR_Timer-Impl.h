@@ -4,6 +4,7 @@
   Written by Khoi Hoang
 
   Built by Khoi Hoang https://github.com/khoih-prog/ESP32TimerInterrupt
+  Fork: https://github.com/voxiot/ESP8266TimerInterrupt
   Licensed under MIT license
 
   The ESP32, ESP32_S2, ESP32_S3, ESP32_C3 have two timer groups, TIMER_GROUP_0 and TIMER_GROUP_1
@@ -69,13 +70,13 @@
   #define ISR_TIMER_EXIT_CRITICAL(mux)    portEXIT_CRITICAL(&(mux))
 #endif
 
-ESP32_ISR_Timer::ESP32_ISR_Timer()
+inline ESP32_ISR_Timer::ESP32_ISR_Timer()
   : numTimers (-1)
 {
   memset((void*) timer, 0, sizeof (timer));
 }
 
-void ESP32_ISR_Timer::init()
+inline void ESP32_ISR_Timer::init()
 {
   ISR_TIMER_ENTER_CRITICAL(timerMux);
 
@@ -92,7 +93,7 @@ void ESP32_ISR_Timer::init()
   ISR_TIMER_EXIT_CRITICAL(timerMux);
 }
 
-void IRAM_ATTR ESP32_ISR_Timer::run()
+inline void IRAM_ATTR ESP32_ISR_Timer::run()
 {
   unsigned long current_millis;
 
@@ -188,7 +189,7 @@ void IRAM_ATTR ESP32_ISR_Timer::run()
 
 // find the first available slot
 // return -1 if none found
-int8_t ESP32_ISR_Timer::findFirstFreeSlot()
+inline int8_t ESP32_ISR_Timer::findFirstFreeSlot()
 {
   // all slots are used
   if (numTimers >= MAX_NUMBER_TIMERS)
@@ -210,7 +211,7 @@ int8_t ESP32_ISR_Timer::findFirstFreeSlot()
 }
 
 
-int8_t ESP32_ISR_Timer::setupTimer(const unsigned long& delay, void* callback, void* param, bool hasParam,
+inline int8_t ESP32_ISR_Timer::setupTimer(const unsigned long& delay, void* callback, void* param, bool hasParam,
                                    const uint32_t& numRuns)
 {
   // A zero delay would make run() divide by zero, and a NULL callback has nothing to run
@@ -250,38 +251,38 @@ int8_t ESP32_ISR_Timer::setupTimer(const unsigned long& delay, void* callback, v
 }
 
 
-int ESP32_ISR_Timer::setTimer(const unsigned long& delay, const timer_callback& callback, const uint32_t& numRuns)
+inline int ESP32_ISR_Timer::setTimer(const unsigned long& delay, const timer_callback& callback, const uint32_t& numRuns)
 {
   return setupTimer(delay, (void *)callback, NULL, false, numRuns);
 }
 
-int ESP32_ISR_Timer::setTimer(const unsigned long& delay, const timer_callback_p& callback, void* param,
+inline int ESP32_ISR_Timer::setTimer(const unsigned long& delay, const timer_callback_p& callback, void* param,
                               const uint32_t& numRuns)
 {
   return setupTimer(delay, (void *)callback, param, true, numRuns);
 }
 
-int ESP32_ISR_Timer::setInterval(const unsigned long& delay, const timer_callback& callback)
+inline int ESP32_ISR_Timer::setInterval(const unsigned long& delay, const timer_callback& callback)
 {
   return setupTimer(delay, (void *)callback, NULL, false, TIMER_RUN_FOREVER);
 }
 
-int ESP32_ISR_Timer::setInterval(const unsigned long& delay, const timer_callback_p& callback, void* param)
+inline int ESP32_ISR_Timer::setInterval(const unsigned long& delay, const timer_callback_p& callback, void* param)
 {
   return setupTimer(delay, (void *)callback, param, true, TIMER_RUN_FOREVER);
 }
 
-int ESP32_ISR_Timer::setTimeout(const unsigned long& delay, const timer_callback& callback)
+inline int ESP32_ISR_Timer::setTimeout(const unsigned long& delay, const timer_callback& callback)
 {
   return setupTimer(delay, (void *)callback, NULL, false, TIMER_RUN_ONCE);
 }
 
-int ESP32_ISR_Timer::setTimeout(const unsigned long& delay, const timer_callback_p& callback, void* param)
+inline int ESP32_ISR_Timer::setTimeout(const unsigned long& delay, const timer_callback_p& callback, void* param)
 {
   return setupTimer(delay, (void *)callback, param, true, TIMER_RUN_ONCE);
 }
 
-bool IRAM_ATTR ESP32_ISR_Timer::changeInterval(const uint8_t& numTimer, const unsigned long& delay)
+inline bool IRAM_ATTR ESP32_ISR_Timer::changeInterval(const uint8_t& numTimer, const unsigned long& delay)
 {
   // delay == 0 would make run() divide by zero
   if ( (numTimer >= MAX_NUMBER_TIMERS) || (delay == 0) )
@@ -308,7 +309,7 @@ bool IRAM_ATTR ESP32_ISR_Timer::changeInterval(const uint8_t& numTimer, const un
   return result;
 }
 
-void ESP32_ISR_Timer::deleteTimer(const uint8_t& timerId)
+inline void ESP32_ISR_Timer::deleteTimer(const uint8_t& timerId)
 {
   if (timerId >= MAX_NUMBER_TIMERS)
   {
@@ -333,7 +334,7 @@ void ESP32_ISR_Timer::deleteTimer(const uint8_t& timerId)
 }
 
 // function contributed by code@rowansimms.com
-void ESP32_ISR_Timer::restartTimer(const uint8_t& numTimer)
+inline void ESP32_ISR_Timer::restartTimer(const uint8_t& numTimer)
 {
   if (numTimer >= MAX_NUMBER_TIMERS)
   {
@@ -349,7 +350,7 @@ void ESP32_ISR_Timer::restartTimer(const uint8_t& numTimer)
 }
 
 
-bool ESP32_ISR_Timer::isEnabled(const uint8_t& numTimer)
+inline bool ESP32_ISR_Timer::isEnabled(const uint8_t& numTimer)
 {
   if (numTimer >= MAX_NUMBER_TIMERS)
   {
@@ -366,7 +367,7 @@ bool ESP32_ISR_Timer::isEnabled(const uint8_t& numTimer)
 }
 
 
-void ESP32_ISR_Timer::enable(const uint8_t& numTimer)
+inline void ESP32_ISR_Timer::enable(const uint8_t& numTimer)
 {
   if (numTimer >= MAX_NUMBER_TIMERS)
   {
@@ -385,7 +386,7 @@ void ESP32_ISR_Timer::enable(const uint8_t& numTimer)
 }
 
 
-void ESP32_ISR_Timer::disable(const uint8_t& numTimer)
+inline void ESP32_ISR_Timer::disable(const uint8_t& numTimer)
 {
   if (numTimer >= MAX_NUMBER_TIMERS)
   {
@@ -402,7 +403,7 @@ void ESP32_ISR_Timer::disable(const uint8_t& numTimer)
   ISR_TIMER_EXIT_CRITICAL(timerMux);
 }
 
-void ESP32_ISR_Timer::enableAll()
+inline void ESP32_ISR_Timer::enableAll()
 {
   // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during modifying shared vars
   ISR_TIMER_ENTER_CRITICAL(timerMux);
@@ -419,7 +420,7 @@ void ESP32_ISR_Timer::enableAll()
   ISR_TIMER_EXIT_CRITICAL(timerMux);
 }
 
-void ESP32_ISR_Timer::disableAll()
+inline void ESP32_ISR_Timer::disableAll()
 {
   // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during modifying shared vars
   ISR_TIMER_ENTER_CRITICAL(timerMux);
@@ -436,7 +437,7 @@ void ESP32_ISR_Timer::disableAll()
   ISR_TIMER_EXIT_CRITICAL(timerMux);
 }
 
-void ESP32_ISR_Timer::toggle(const uint8_t& numTimer)
+inline void ESP32_ISR_Timer::toggle(const uint8_t& numTimer)
 {
   if (numTimer >= MAX_NUMBER_TIMERS)
   {
@@ -454,7 +455,7 @@ void ESP32_ISR_Timer::toggle(const uint8_t& numTimer)
 }
 
 
-int8_t ESP32_ISR_Timer::getNumTimers()
+inline int8_t ESP32_ISR_Timer::getNumTimers()
 {
   ISR_TIMER_ENTER_CRITICAL(timerMux);
 

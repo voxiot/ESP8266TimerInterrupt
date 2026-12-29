@@ -4,6 +4,7 @@
   Written by Khoi Hoang
 
   Built by Khoi Hoang https://github.com/khoih-prog/ESP8266TimerInterrupt
+  Fork: https://github.com/voxiot/ESP8266TimerInterrupt
   Licensed under MIT license
 
   The ESP8266 timers are badly designed, using only 23-bit counter along with maximum 256 prescaler. They're only better than UNO / Mega.
@@ -85,13 +86,13 @@ static inline void isrTimerExitCritical(uint32_t savedState)
 }
 
 
-ESP8266_ISR_Timer::ESP8266_ISR_Timer()
+inline ESP8266_ISR_Timer::ESP8266_ISR_Timer()
   : numTimers (-1)
 {
   memset((void*) timer, 0, sizeof (timer));
 }
 
-void IRAM_ATTR ESP8266_ISR_Timer::init()
+inline void IRAM_ATTR ESP8266_ISR_Timer::init()
 {
   uint32_t savedState = isrTimerEnterCritical();
 
@@ -109,7 +110,7 @@ void IRAM_ATTR ESP8266_ISR_Timer::init()
 }
 
 
-void IRAM_ATTR ESP8266_ISR_Timer::run()
+inline void IRAM_ATTR ESP8266_ISR_Timer::run()
 {
   unsigned long current_millis;
 
@@ -193,7 +194,7 @@ void IRAM_ATTR ESP8266_ISR_Timer::run()
 
 // find the first available slot
 // return -1 if none found
-int8_t IRAM_ATTR ESP8266_ISR_Timer::findFirstFreeSlot()
+inline int8_t IRAM_ATTR ESP8266_ISR_Timer::findFirstFreeSlot()
 {
   // all slots are used
   if (numTimers >= MAX_NUMBER_TIMERS)
@@ -215,7 +216,7 @@ int8_t IRAM_ATTR ESP8266_ISR_Timer::findFirstFreeSlot()
 }
 
 
-int8_t IRAM_ATTR ESP8266_ISR_Timer::setupTimer(const unsigned long& d, void* f, void* p, bool h, const unsigned& n)
+inline int8_t IRAM_ATTR ESP8266_ISR_Timer::setupTimer(const unsigned long& d, void* f, void* p, bool h, const unsigned& n)
 {
   // A zero delay would make run() divide by zero, and a NULL callback has nothing to run
   if ( (f == NULL) || (d == 0) )
@@ -253,37 +254,37 @@ int8_t IRAM_ATTR ESP8266_ISR_Timer::setupTimer(const unsigned long& d, void* f, 
 }
 
 
-int IRAM_ATTR ESP8266_ISR_Timer::setTimer(const unsigned long& d, const timer_callback& f, const unsigned& n)
+inline int IRAM_ATTR ESP8266_ISR_Timer::setTimer(const unsigned long& d, const timer_callback& f, const unsigned& n)
 {
   return setupTimer(d, (void *)f, NULL, false, n);
 }
 
-int IRAM_ATTR ESP8266_ISR_Timer::setTimer(const unsigned long& d, const timer_callback_p& f, void* p, const unsigned& n)
+inline int IRAM_ATTR ESP8266_ISR_Timer::setTimer(const unsigned long& d, const timer_callback_p& f, void* p, const unsigned& n)
 {
   return setupTimer(d, (void *)f, p, true, n);
 }
 
-int IRAM_ATTR ESP8266_ISR_Timer::setInterval(const unsigned long& d, const timer_callback& f)
+inline int IRAM_ATTR ESP8266_ISR_Timer::setInterval(const unsigned long& d, const timer_callback& f)
 {
   return setupTimer(d, (void *)f, NULL, false, TIMER_RUN_FOREVER);
 }
 
-int IRAM_ATTR ESP8266_ISR_Timer::setInterval(const unsigned long& d, const timer_callback_p& f, void* p)
+inline int IRAM_ATTR ESP8266_ISR_Timer::setInterval(const unsigned long& d, const timer_callback_p& f, void* p)
 {
   return setupTimer(d, (void *)f, p, true, TIMER_RUN_FOREVER);
 }
 
-int IRAM_ATTR ESP8266_ISR_Timer::setTimeout(const unsigned long& d, const timer_callback& f)
+inline int IRAM_ATTR ESP8266_ISR_Timer::setTimeout(const unsigned long& d, const timer_callback& f)
 {
   return setupTimer(d, (void *)f, NULL, false, TIMER_RUN_ONCE);
 }
 
-int IRAM_ATTR ESP8266_ISR_Timer::setTimeout(const unsigned long& d, const timer_callback_p& f, void* p)
+inline int IRAM_ATTR ESP8266_ISR_Timer::setTimeout(const unsigned long& d, const timer_callback_p& f, void* p)
 {
   return setupTimer(d, (void *)f, p, true, TIMER_RUN_ONCE);
 }
 
-bool IRAM_ATTR ESP8266_ISR_Timer::changeInterval(const unsigned& numTimer, const unsigned long& d)
+inline bool IRAM_ATTR ESP8266_ISR_Timer::changeInterval(const unsigned& numTimer, const unsigned long& d)
 {
   // d == 0 would make run() divide by zero
   if ( (numTimer >= MAX_NUMBER_TIMERS) || (d == 0) )
@@ -309,7 +310,7 @@ bool IRAM_ATTR ESP8266_ISR_Timer::changeInterval(const unsigned& numTimer, const
   return result;
 }
 
-void IRAM_ATTR ESP8266_ISR_Timer::deleteTimer(const unsigned& timerId)
+inline void IRAM_ATTR ESP8266_ISR_Timer::deleteTimer(const unsigned& timerId)
 {
   if (timerId >= MAX_NUMBER_TIMERS)
   {
@@ -334,7 +335,7 @@ void IRAM_ATTR ESP8266_ISR_Timer::deleteTimer(const unsigned& timerId)
 
 
 // function contributed by code@rowansimms.com
-void IRAM_ATTR ESP8266_ISR_Timer::restartTimer(const unsigned& numTimer)
+inline void IRAM_ATTR ESP8266_ISR_Timer::restartTimer(const unsigned& numTimer)
 {
   if (numTimer >= MAX_NUMBER_TIMERS)
   {
@@ -349,7 +350,7 @@ void IRAM_ATTR ESP8266_ISR_Timer::restartTimer(const unsigned& numTimer)
 }
 
 
-bool IRAM_ATTR ESP8266_ISR_Timer::isEnabled(const unsigned& numTimer)
+inline bool IRAM_ATTR ESP8266_ISR_Timer::isEnabled(const unsigned& numTimer)
 {
   if (numTimer >= MAX_NUMBER_TIMERS)
   {
@@ -366,7 +367,7 @@ bool IRAM_ATTR ESP8266_ISR_Timer::isEnabled(const unsigned& numTimer)
 }
 
 
-void IRAM_ATTR ESP8266_ISR_Timer::enable(const unsigned& numTimer)
+inline void IRAM_ATTR ESP8266_ISR_Timer::enable(const unsigned& numTimer)
 {
   if (numTimer >= MAX_NUMBER_TIMERS)
   {
@@ -385,7 +386,7 @@ void IRAM_ATTR ESP8266_ISR_Timer::enable(const unsigned& numTimer)
 }
 
 
-void IRAM_ATTR ESP8266_ISR_Timer::disable(const unsigned& numTimer)
+inline void IRAM_ATTR ESP8266_ISR_Timer::disable(const unsigned& numTimer)
 {
   if (numTimer >= MAX_NUMBER_TIMERS)
   {
@@ -402,7 +403,7 @@ void IRAM_ATTR ESP8266_ISR_Timer::disable(const unsigned& numTimer)
   isrTimerExitCritical(savedState);
 }
 
-void IRAM_ATTR ESP8266_ISR_Timer::enableAll()
+inline void IRAM_ATTR ESP8266_ISR_Timer::enableAll()
 {
   uint32_t savedState = isrTimerEnterCritical();
 
@@ -418,7 +419,7 @@ void IRAM_ATTR ESP8266_ISR_Timer::enableAll()
   isrTimerExitCritical(savedState);
 }
 
-void IRAM_ATTR ESP8266_ISR_Timer::disableAll()
+inline void IRAM_ATTR ESP8266_ISR_Timer::disableAll()
 {
   uint32_t savedState = isrTimerEnterCritical();
 
@@ -434,7 +435,7 @@ void IRAM_ATTR ESP8266_ISR_Timer::disableAll()
   isrTimerExitCritical(savedState);
 }
 
-void IRAM_ATTR ESP8266_ISR_Timer::toggle(const unsigned& numTimer)
+inline void IRAM_ATTR ESP8266_ISR_Timer::toggle(const unsigned& numTimer)
 {
   if (numTimer >= MAX_NUMBER_TIMERS)
   {
@@ -452,7 +453,7 @@ void IRAM_ATTR ESP8266_ISR_Timer::toggle(const unsigned& numTimer)
 }
 
 
-int8_t IRAM_ATTR ESP8266_ISR_Timer::getNumTimers()
+inline int8_t IRAM_ATTR ESP8266_ISR_Timer::getNumTimers()
 {
   uint32_t savedState = isrTimerEnterCritical();
 
