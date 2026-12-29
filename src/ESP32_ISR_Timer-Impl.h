@@ -58,13 +58,27 @@
 
 #include <string.h>
 
+// Critical section that can be entered from task or ISR context. Newer ESP-IDF versions provide
+// the *_SAFE variants; older ones map the task and ISR variants to the same implementation.
+// The ESP-IDF macros take a pointer to the portMUX_TYPE, hence the &(mux) below.
+#if defined(portENTER_CRITICAL_SAFE)
+  #define ISR_TIMER_ENTER_CRITICAL(mux)   portENTER_CRITICAL_SAFE(&(mux))
+  #define ISR_TIMER_EXIT_CRITICAL(mux)    portEXIT_CRITICAL_SAFE(&(mux))
+#else
+  #define ISR_TIMER_ENTER_CRITICAL(mux)   portENTER_CRITICAL(&(mux))
+  #define ISR_TIMER_EXIT_CRITICAL(mux)    portEXIT_CRITICAL(&(mux))
+#endif
+
 ESP32_ISR_Timer::ESP32_ISR_Timer()
   : numTimers (-1)
 {
+  memset((void*) timer, 0, sizeof (timer));
 }
 
 void ESP32_ISR_Timer::init()
 {
+  ISR_TIMER_ENTER_CRITICAL(timerMux);
+
   unsigned long current_millis = millis();   //elapsed();
 
   for (uint8_t i = 0; i < MAX_NUMBER_TIMERS; i++)
@@ -75,34 +89,35 @@ void ESP32_ISR_Timer::init()
 
   numTimers = 0;
 
-  // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during ISR
-  timerMux = portMUX_INITIALIZER_UNLOCKED;
+  ISR_TIMER_EXIT_CRITICAL(timerMux);
 }
 
 void IRAM_ATTR ESP32_ISR_Timer::run()
 {
-  uint8_t i;
   unsigned long current_millis;
 
   // get current time
   current_millis = millis();   //elapsed();
 
-  // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during ISR
-  portENTER_CRITICAL_ISR(&timerMux);
-
-  for (i = 0; i < MAX_NUMBER_TIMERS; i++)
+  for (uint8_t i = 0; i < MAX_NUMBER_TIMERS; i++)
   {
+    timer_callback  callback = NULL;
+    void*           param    = NULL;
+    bool            hasParam = false;
 
-    timer[i].toBeCalled = TIMER_DEFCALL_DONTRUN;
+    // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during ISR.
+    // Only the shared state is accessed inside the critical section. User callbacks are invoked outside it,
+    // because the spinlock is not recursive: calling the API (changeInterval, deleteTimer, enableAll, ...)
+    // from a callback would deadlock if the lock were still held.
+    ISR_TIMER_ENTER_CRITICAL(timerMux);
 
     // no callback == no timer, i.e. jump over empty slots
     if (timer[i].callback != NULL)
     {
-
       // is it time to process this timer ?
       // see http://arduino.cc/forum/index.php/topic,124048.msg932592.html#msg932592
 
-      if ((current_millis - timer[i].prev_millis) >= timer[i].delay)
+      if ( (timer[i].delay > 0) && ((current_millis - timer[i].prev_millis) >= timer[i].delay) )
       {
         unsigned long skipTimes = (current_millis - timer[i].prev_millis) / timer[i].delay;
 
@@ -112,46 +127,62 @@ void IRAM_ATTR ESP32_ISR_Timer::run()
         // check if the timer callback has to be executed
         if (timer[i].enabled)
         {
+          bool runOnce = false;
+          bool lastRun = false;
 
           // "run forever" timers must always be executed
           if (timer[i].maxNumRuns == TIMER_RUN_FOREVER)
           {
-            timer[i].toBeCalled = TIMER_DEFCALL_RUNONLY;
+            runOnce = true;
           }
           // other timers get executed the specified number of times
           else if (timer[i].numRuns < timer[i].maxNumRuns)
           {
-            timer[i].toBeCalled = TIMER_DEFCALL_RUNONLY;
+            runOnce = true;
             timer[i].numRuns++;
 
             // after the last run, delete the timer
             if (timer[i].numRuns >= timer[i].maxNumRuns)
             {
-              timer[i].toBeCalled = TIMER_DEFCALL_RUNANDDEL;
+              lastRun = true;
+            }
+          }
+
+          if (runOnce)
+          {
+            callback = (timer_callback) timer[i].callback;
+            param    = timer[i].param;
+            hasParam = timer[i].hasParam;
+
+            // Remove the slot before invoking the callback (without calling deleteTimer(), which would
+            // re-enter the non-recursive spinlock). A one-shot callback can now re-arm itself into
+            // the same slot.
+            if (lastRun)
+            {
+              memset((void*) &timer[i], 0, sizeof (timer_t));
+              timer[i].prev_millis = current_millis;
+
+              if (numTimers > 0)
+              {
+                numTimers--;
+              }
             }
           }
         }
       }
     }
+
+    ISR_TIMER_EXIT_CRITICAL(timerMux);
+
+    // Invoke the callback outside the critical section, so callbacks can safely use the API
+    if (callback != NULL)
+    {
+      if (hasParam)
+        (*(timer_callback_p) callback)(param);
+      else
+        (*callback)();
+    }
   }
-
-  for (i = 0; i < MAX_NUMBER_TIMERS; i++)
-  {
-    if (timer[i].toBeCalled == TIMER_DEFCALL_DONTRUN)
-      continue;
-
-    if (timer[i].hasParam)
-      (*(timer_callback_p)timer[i].callback)(timer[i].param);
-    else
-      (*(timer_callback)timer[i].callback)();
-
-    if (timer[i].toBeCalled == TIMER_DEFCALL_RUNANDDEL)
-      deleteTimer(i);
-  }
-
-  // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during ISR
-  portEXIT_CRITICAL_ISR(&timerMux);
-
 }
 
 
@@ -182,34 +213,38 @@ int8_t ESP32_ISR_Timer::findFirstFreeSlot()
 int8_t ESP32_ISR_Timer::setupTimer(const unsigned long& delay, void* callback, void* param, bool hasParam,
                                    const uint32_t& numRuns)
 {
-  int freeTimer;
+  // A zero delay would make run() divide by zero, and a NULL callback has nothing to run
+  if ( (callback == NULL) || (delay == 0) )
+  {
+    return -1;
+  }
 
   if (numTimers < 0)
   {
     init();
   }
 
+  int8_t freeTimer = -1;
+  unsigned long current_millis = millis();
+
+  ISR_TIMER_ENTER_CRITICAL(timerMux);
+
   freeTimer = findFirstFreeSlot();
 
-  if (freeTimer < 0)
+  if (freeTimer >= 0)
   {
-    return -1;
+    timer[freeTimer].delay        = delay;
+    timer[freeTimer].callback     = callback;
+    timer[freeTimer].param        = param;
+    timer[freeTimer].hasParam     = hasParam;
+    timer[freeTimer].maxNumRuns   = numRuns;
+    timer[freeTimer].enabled      = true;
+    timer[freeTimer].prev_millis  = current_millis;
+
+    numTimers++;
   }
 
-  if (callback == NULL)
-  {
-    return -1;
-  }
-
-  timer[freeTimer].delay        = delay;
-  timer[freeTimer].callback     = callback;
-  timer[freeTimer].param        = param;
-  timer[freeTimer].hasParam     = hasParam;
-  timer[freeTimer].maxNumRuns   = numRuns;
-  timer[freeTimer].enabled      = true;
-  timer[freeTimer].prev_millis  = millis();
-
-  numTimers++;
+  ISR_TIMER_EXIT_CRITICAL(timerMux);
 
   return freeTimer;
 }
@@ -248,54 +283,53 @@ int ESP32_ISR_Timer::setTimeout(const unsigned long& delay, const timer_callback
 
 bool IRAM_ATTR ESP32_ISR_Timer::changeInterval(const uint8_t& numTimer, const unsigned long& delay)
 {
-  if (numTimer >= MAX_NUMBER_TIMERS)
+  // delay == 0 would make run() divide by zero
+  if ( (numTimer >= MAX_NUMBER_TIMERS) || (delay == 0) )
   {
     return false;
   }
 
+  bool result = false;
+
+  // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during modifying shared vars
+  ISR_TIMER_ENTER_CRITICAL(timerMux);
+
   // Updates interval of existing specified timer
   if (timer[numTimer].callback != NULL)
   {
-    // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during modifying shared vars
-    portENTER_CRITICAL(&timerMux);
-
     timer[numTimer].delay = delay;
     timer[numTimer].prev_millis = millis();
-
-    // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during modifying shared vars
-    portEXIT_CRITICAL(&timerMux);
-
-    return true;
+    result = true;
   }
 
+  ISR_TIMER_EXIT_CRITICAL(timerMux);
+
   // false return for non-used numTimer, no callback
-  return false;
+  return result;
 }
 
 void ESP32_ISR_Timer::deleteTimer(const uint8_t& timerId)
 {
-  // nothing to delete if no timers are in use
-  if ( (timerId >= MAX_NUMBER_TIMERS) || (numTimers == 0) )
+  if (timerId >= MAX_NUMBER_TIMERS)
   {
     return;
   }
 
-  // don't decrease the number of timers if the specified slot is already empty
-  if (timer[timerId].callback != NULL)
-  {
-    // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during modifying shared vars
-    portENTER_CRITICAL(&timerMux);
+  // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during modifying shared vars
+  ISR_TIMER_ENTER_CRITICAL(timerMux);
 
+  // nothing to delete if no timers are in use, and don't decrease the number of timers
+  // if the specified slot is already empty
+  if ( (numTimers > 0) && (timer[timerId].callback != NULL) )
+  {
     memset((void*) &timer[timerId], 0, sizeof (timer_t));
     timer[timerId].prev_millis = millis();
 
     // update number of timers
     numTimers--;
-
-    // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during modifying shared vars
-    portEXIT_CRITICAL(&timerMux);
-
   }
+
+  ISR_TIMER_EXIT_CRITICAL(timerMux);
 }
 
 // function contributed by code@rowansimms.com
@@ -307,12 +341,11 @@ void ESP32_ISR_Timer::restartTimer(const uint8_t& numTimer)
   }
 
   // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during modifying shared vars
-  portENTER_CRITICAL(&timerMux);
+  ISR_TIMER_ENTER_CRITICAL(timerMux);
 
   timer[numTimer].prev_millis = millis();
 
-  // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during modifying shared vars
-  portEXIT_CRITICAL(&timerMux);
+  ISR_TIMER_EXIT_CRITICAL(timerMux);
 }
 
 
@@ -323,7 +356,13 @@ bool ESP32_ISR_Timer::isEnabled(const uint8_t& numTimer)
     return false;
   }
 
-  return timer[numTimer].enabled;
+  ISR_TIMER_ENTER_CRITICAL(timerMux);
+
+  bool enabled = timer[numTimer].enabled;
+
+  ISR_TIMER_EXIT_CRITICAL(timerMux);
+
+  return enabled;
 }
 
 
@@ -334,7 +373,15 @@ void ESP32_ISR_Timer::enable(const uint8_t& numTimer)
     return;
   }
 
-  timer[numTimer].enabled = true;
+  ISR_TIMER_ENTER_CRITICAL(timerMux);
+
+  // Only timers with a callback assigned (used) can be enabled
+  if (timer[numTimer].callback != NULL)
+  {
+    timer[numTimer].enabled = true;
+  }
+
+  ISR_TIMER_EXIT_CRITICAL(timerMux);
 }
 
 
@@ -345,46 +392,48 @@ void ESP32_ISR_Timer::disable(const uint8_t& numTimer)
     return;
   }
 
-  timer[numTimer].enabled = false;
+  ISR_TIMER_ENTER_CRITICAL(timerMux);
+
+  if (timer[numTimer].callback != NULL)
+  {
+    timer[numTimer].enabled = false;
+  }
+
+  ISR_TIMER_EXIT_CRITICAL(timerMux);
 }
 
 void ESP32_ISR_Timer::enableAll()
 {
-  // Enable all timers with a callback assigned (used)
-
   // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during modifying shared vars
-  portENTER_CRITICAL(&timerMux);
+  ISR_TIMER_ENTER_CRITICAL(timerMux);
 
+  // Enable all timers with a callback assigned (used)
   for (uint8_t i = 0; i < MAX_NUMBER_TIMERS; i++)
   {
-    if (timer[i].callback != NULL && timer[i].numRuns == TIMER_RUN_FOREVER)
+    if (timer[i].callback != NULL)
     {
       timer[i].enabled = true;
     }
   }
 
-  // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during modifying shared vars
-  portEXIT_CRITICAL(&timerMux);
+  ISR_TIMER_EXIT_CRITICAL(timerMux);
 }
 
 void ESP32_ISR_Timer::disableAll()
 {
-  // Disable all timers with a callback assigned (used)
-
   // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during modifying shared vars
-  portENTER_CRITICAL(&timerMux);
+  ISR_TIMER_ENTER_CRITICAL(timerMux);
 
+  // Disable all timers with a callback assigned (used)
   for (uint8_t i = 0; i < MAX_NUMBER_TIMERS; i++)
   {
-    if (timer[i].callback != NULL && timer[i].numRuns == TIMER_RUN_FOREVER)
+    if (timer[i].callback != NULL)
     {
       timer[i].enabled = false;
     }
   }
 
-  // ESP32 is a multi core / multi processing chip. It is mandatory to disable task switches during modifying shared vars
-  portEXIT_CRITICAL(&timerMux);
-
+  ISR_TIMER_EXIT_CRITICAL(timerMux);
 }
 
 void ESP32_ISR_Timer::toggle(const uint8_t& numTimer)
@@ -394,13 +443,26 @@ void ESP32_ISR_Timer::toggle(const uint8_t& numTimer)
     return;
   }
 
-  timer[numTimer].enabled = !timer[numTimer].enabled;
+  ISR_TIMER_ENTER_CRITICAL(timerMux);
+
+  if (timer[numTimer].callback != NULL)
+  {
+    timer[numTimer].enabled = !timer[numTimer].enabled;
+  }
+
+  ISR_TIMER_EXIT_CRITICAL(timerMux);
 }
 
 
 int8_t ESP32_ISR_Timer::getNumTimers()
 {
-  return numTimers;
+  ISR_TIMER_ENTER_CRITICAL(timerMux);
+
+  int8_t result = numTimers;
+
+  ISR_TIMER_EXIT_CRITICAL(timerMux);
+
+  return result;
 }
 
 #endif    // ISR_TIMER_GENERIC_IMPL_H

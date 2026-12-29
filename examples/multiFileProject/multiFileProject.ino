@@ -22,9 +22,11 @@
 #include "ESP8266TimerInterrupt.h"
 #include "ESP8266_ISR_Timer.h"
 
+volatile uint32_t doingSomething1Count = 0;
+
 void doingSomething1()
 {
-  Serial.println("doingSomething1 triggered");
+  doingSomething1Count++;
 }
 
 void setup()
@@ -55,5 +57,18 @@ void setup()
 
 void loop()
 {
-  // put your main code here, to run repeatedly:
+  // The ISR must not print, so the counters are printed here
+  static uint32_t lastPrintMillis = 0;
+
+  if (millis() - lastPrintMillis >= 2000)
+  {
+    lastPrintMillis = millis();
+
+    Serial.print(F("TimerHandler = "));
+    Serial.print(timerHandlerCount);
+    Serial.print(F(", doingSomething0 = "));
+    Serial.print(doingSomething0Count);
+    Serial.print(F(", doingSomething1 = "));
+    Serial.println(doingSomething1Count);
+  }
 }

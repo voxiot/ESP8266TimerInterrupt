@@ -14,6 +14,7 @@
 ---
 
 * [Changelog](#changelog)
+  * [Releases v2.0.0](#releases-v200)
   * [Releases v1.6.0](#releases-v160)
   * [Releases v1.5.0](#releases-v150)
   * [Releases v1.4.1](#releases-v141)
@@ -29,6 +30,22 @@
 ---
 
 ## Changelog
+
+### Releases v2.0.0
+
+1. Fix `ESP8266TimerInterrupt` input validation: reject a `NULL` callback, frequencies out of range (including `NaN`, `+/-Inf`, `<= 0` and values whose tick count would be `0`), `interval == 0` and intervals longer than the hardware limit. State and hardware are no longer modified when `setFrequency()` fails
+2. Fix `ESP8266TimerInterrupt::detachInterrupt()` to really detach the callback (`timer1_detachInterrupt()` + clear the stored configuration). `reattachInterrupt()` / `enableTimer()` reuse the stored tick count and do nothing after `detachInterrupt()`
+3. Round the tick count to the nearest tick instead of truncating it (e.g. 1 ms with `TIM_DIV256` is now 313 ticks instead of 312)
+4. Fix `ESP8266_ISR_Timer` and `ESP32_ISR_Timer`
+   - reject `delay == 0` in `setInterval()`, `setTimeout()`, `setTimer()` and `changeInterval()` (it caused a division by zero in `run()`)
+   - make `run()` safe for reentrant callbacks: the slot of a one-shot timer is freed before its callback is invoked, so it can re-arm itself (even with all 16 slots in use), and callbacks are invoked outside the critical section
+   - protect all public methods with a nesting-safe critical section. On ESP32 the non-recursive `timerMux` spinlock is no longer acquired recursively (which deadlocked on the first one-shot or when a callback called the API)
+   - fix `enableAll()` / `disableAll()` so they also apply to finite timers created with `setTimer()`
+   - `enable()` / `disable()` / `toggle()` no longer change empty slots; `deleteTimer()` checks and updates the state inside the critical section
+   - zero-initialize the timer table in the constructor
+5. Fix `ESP32TimerInterrupt`: initialize all members (an invalid `timerNo` no longer leaves the timer group/index uninitialized), validate frequency/callback/alarm limits, check the ESP-IDF return codes, remove the previous ISR callback before registering a new one, and make `detachInterrupt()` remove the callback
+6. Add host-side tests in [tests/host](tests/host) (build and run with `tests/host/run_tests.ps1`) and a PlatformIO example build script in [tests/pio](tests/pio) (`tests/pio/run_examples.ps1`)
+7. Examples: `multiFileProject` no longer calls `Serial.print()` from the ISR (counters are printed from `loop()`); `ISR_16_Timers_Array_OneShot` shows a one-shot timer re-arming itself from its own callback
 
 ### Releases v1.6.0
 

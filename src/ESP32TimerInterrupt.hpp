@@ -246,6 +246,11 @@ typedef ESP32TimerInterrupt ESP32Timer;
 // TIMER_BASE_CLK = APB_CLK_FREQ = Frequency of the clock on the input of the timer groups
 #define TIMER_SCALE               (TIMER_BASE_CLK / TIMER_DIVIDER)  // convert counter value to seconds
 
+// Maximum alarm value accepted by setFrequency(). ESP32 / ESP32-S2 counters are 64-bit and ESP32-S3 /
+// ESP32-C3 counters are 54-bit. Alarm values are computed in double (53-bit mantissa), so cap at
+// 2^53 - 1 ticks (about 285 years at 1 MHz) to stay exact and valid for every chip
+#define MAX_ESP32_TIMER_COUNT     ( ( (uint64_t) 1 << 53 ) - 1 )
+
 
 // In esp32/1.0.6/tools/sdk/esp32s2/include/driver/include/driver/timer.h
 // typedef bool (*timer_isr_t)(void *);
@@ -307,9 +312,16 @@ class ESP32TimerInterrupt
   public:
 
     ESP32TimerInterrupt(const uint8_t& timerNo)
-    {     
-      _callback = NULL;
-        
+    {
+      // Initialize every member, so the methods below are safe even if timerNo is invalid
+      _timerIndex   = (timer_idx_t)   TIMER_0;
+      _timerGroup   = (timer_group_t) TIMER_GROUP_0;
+      interruptFlag = 0;
+      _callback     = NULL;
+      _frequency    = 0;
+      _timerCount   = 0;
+      _timerNo      = MAX_ESP32_NUM_TIMERS;
+
       if (timerNo < MAX_ESP32_NUM_TIMERS)
       {
         _timerNo  = timerNo;
@@ -330,10 +342,6 @@ class ESP32TimerInterrupt
         
 #endif          
       }
-      else
-      {
-        _timerNo  = MAX_ESP32_NUM_TIMERS;
-      }
     };
 
     // frequency (in hertz) and duration (in milliseconds). Duration = 0 or not specified => run indefinitely
@@ -341,65 +349,104 @@ class ESP32TimerInterrupt
     bool setFrequency(const float& frequency, const esp32_timer_callback& callback)
     {
       if (_timerNo < MAX_ESP32_NUM_TIMERS)
-      {      
+      {
+        if (callback == NULL)
+        {
+          TISR_LOGERROR(F("ESP32TimerInterrupt: callback must not be NULL"));
+
+          return false;
+        }
+
         // select timer frequency is 1MHz for better accuracy. We don't use 16-bit prescaler for now.
         // Will use later if very low frequency is needed.
-        _frequency  = TIMER_BASE_CLK / TIMER_DIVIDER;   //1000000;
-        _timerCount = (uint64_t) _frequency / frequency;
-        // count up
+
+        // Alarm value in ticks (1 tick = 1 us, see TIMER_SCALE), rounded to the nearest tick.
+        // Computed in double to avoid float rounding at the limits. The comparisons are also false for
+        // NaN, +/-Inf, zero and negative frequencies, so those are rejected as well.
+        double alarm = (double) TIMER_SCALE / (double) frequency;
+
+        if ( !(alarm >= 1.0) || (alarm > (double) MAX_ESP32_TIMER_COUNT) )
+        {
+          TISR_LOGERROR1(F("ESP32TimerInterrupt: Invalid frequency ="), frequency);
+
+          return false;
+        }
+
+        uint64_t timerCount = (uint64_t) (alarm + 0.5);
 
 #if USING_ESP32_S2_TIMERINTERRUPT
         TISR_LOGWARN3(F("ESP32_S2_TimerInterrupt: _timerNo ="), _timerNo, F(", _fre ="), TIMER_BASE_CLK / TIMER_DIVIDER);
         TISR_LOGWARN3(F("TIMER_BASE_CLK ="), TIMER_BASE_CLK, F(", TIMER_DIVIDER ="), TIMER_DIVIDER);
         TISR_LOGWARN3(F("_timerIndex ="), _timerIndex, F(", _timerGroup ="), _timerGroup);
-        TISR_LOGWARN3(F("_count ="), (uint32_t) (_timerCount >> 32) , F("-"), (uint32_t) (_timerCount));
-        TISR_LOGWARN1(F("timer_set_alarm_value ="), TIMER_SCALE / frequency);
+        TISR_LOGWARN3(F("_count ="), (uint32_t) (timerCount >> 32), F("-"), (uint32_t) (timerCount));
+        TISR_LOGWARN1(F("timer_set_alarm_value ="), timerCount);
 #elif USING_ESP32_S3_TIMERINTERRUPT
         // ESP32-S3 is embedded with four 54-bit general-purpose timers, which are based on 16-bit prescalers
         // and 54-bit auto-reload-capable up/down-timers
         TISR_LOGWARN3(F("ESP32_S3_TimerInterrupt: _timerNo ="), _timerNo, F(", _fre ="), TIMER_BASE_CLK / TIMER_DIVIDER);
         TISR_LOGWARN3(F("TIMER_BASE_CLK ="), TIMER_BASE_CLK, F(", TIMER_DIVIDER ="), TIMER_DIVIDER);
         TISR_LOGWARN3(F("_timerIndex ="), _timerIndex, F(", _timerGroup ="), _timerGroup);
-        TISR_LOGWARN3(F("_count ="), (uint32_t) (_timerCount >> 32) , F("-"), (uint32_t) (_timerCount));
-        TISR_LOGWARN1(F("timer_set_alarm_value ="), TIMER_SCALE / frequency);        
+        TISR_LOGWARN3(F("_count ="), (uint32_t) (timerCount >> 32), F("-"), (uint32_t) (timerCount));
+        TISR_LOGWARN1(F("timer_set_alarm_value ="), timerCount);
 #else
         TISR_LOGWARN3(F("ESP32_TimerInterrupt: _timerNo ="), _timerNo, F(", _fre ="), TIMER_BASE_CLK / TIMER_DIVIDER);
         TISR_LOGWARN3(F("TIMER_BASE_CLK ="), TIMER_BASE_CLK, F(", TIMER_DIVIDER ="), TIMER_DIVIDER);
         TISR_LOGWARN3(F("_timerIndex ="), _timerIndex, F(", _timerGroup ="), _timerGroup);
-        TISR_LOGWARN3(F("_count ="), (uint32_t) (_timerCount >> 32) , F("-"), (uint32_t) (_timerCount));
-        TISR_LOGWARN1(F("timer_set_alarm_value ="), TIMER_SCALE / frequency);
+        TISR_LOGWARN3(F("_count ="), (uint32_t) (timerCount >> 32), F("-"), (uint32_t) (timerCount));
+        TISR_LOGWARN1(F("timer_set_alarm_value ="), timerCount);
 #endif
 
-        timer_init(_timerGroup, _timerIndex, &stdConfig);
-        
+        // Remove a previous handler registration, if any, before reconfiguring the timer
+        if (_callback != NULL)
+        {
+          timer_isr_callback_remove(_timerGroup, _timerIndex);
+          _callback = NULL;
+        }
+
+        if (timer_init(_timerGroup, _timerIndex, &stdConfig) != ESP_OK)
+        {
+          TISR_LOGERROR(F("ESP32TimerInterrupt: timer_init failed"));
+
+          return false;
+        }
+
         // Counter value to 0 => counting up to alarm value as .counter_dir == TIMER_COUNT_UP
-        timer_set_counter_value(_timerGroup, _timerIndex , 0x00000000ULL);       
-        
-        timer_set_alarm_value(_timerGroup, _timerIndex, TIMER_SCALE / frequency);
-               
-        // enable interrupts for _timerGroup, _timerIndex
-        timer_enable_intr(_timerGroup, _timerIndex);
-        
-        _callback = callback;
-        
-        // Register the ISR handler       
+        timer_set_counter_value(_timerGroup, _timerIndex, 0x00000000ULL);
+
+        if (timer_set_alarm_value(_timerGroup, _timerIndex, timerCount) != ESP_OK)
+        {
+          TISR_LOGERROR(F("ESP32TimerInterrupt: timer_set_alarm_value failed"));
+
+          return false;
+        }
+
+        // Register the ISR handler
         // If the intr_alloc_flags value ESP_INTR_FLAG_IRAM is set, the handler function must be declared with IRAM_ATTR attribute
         // and can only call functions in IRAM or ROM. It cannot call other timer APIs.
-       //timer_isr_register(_timerGroup, _timerIndex, _callback, (void *) (uint32_t) _timerNo, ESP_INTR_FLAG_IRAM, NULL);
-        timer_isr_callback_add(_timerGroup, _timerIndex, _callback, (void *) (uint32_t) _timerNo, 0);
+        if (timer_isr_callback_add(_timerGroup, _timerIndex, callback, (void*) (uint32_t) _timerNo, 0) != ESP_OK)
+        {
+          TISR_LOGERROR(F("ESP32TimerInterrupt: timer_isr_callback_add failed"));
+
+          return false;
+        }
+
+        // Only change the state after the hardware has been configured
+        _frequency  = frequency;
+        _timerCount = timerCount;
+        _callback   = callback;
 
         timer_start(_timerGroup, _timerIndex);
-  
+
         return true;
       }
       else
       {
 #if USING_ESP32_C3_TIMERINTERRUPT
         TISR_LOGERROR(F("Error. Timer must be 0-1"));
-#else      
+#else
         TISR_LOGERROR(F("Error. Timer must be 0-3"));
 #endif
-        
+
         return false;
       }
     }
@@ -408,7 +455,14 @@ class ESP32TimerInterrupt
     // No params and duration now. To be addes in the future by adding similar functions here or to esp32-hal-timer.c
     bool setInterval(const unsigned long& interval, const esp32_timer_callback& callback)
     {
-      return setFrequency((float) (1000000.0f / interval), callback);
+      if (interval == 0)
+      {
+        TISR_LOGERROR(F("ESP32TimerInterrupt: interval in microseconds must be > 0"));
+
+        return false;
+      }
+
+      return setFrequency((float) (1000000.0 / (double) interval), callback);
     }
 
     bool attachInterrupt(const float& frequency, const esp32_timer_callback& callback)
@@ -420,65 +474,85 @@ class ESP32TimerInterrupt
     // No params and duration now. To be addes in the future by adding similar functions here or to esp32-hal-timer.c
     bool attachInterruptInterval(const unsigned long& interval, const esp32_timer_callback& callback)
     {
-      return setFrequency( (float) ( 1000000.0f / interval), callback);
+      return setInterval(interval, callback);
     }
 
+    // Stop the timer and detach the callback. After this, enableTimer() / reattachInterrupt() do nothing
+    // until a new attachInterrupt() / setFrequency() / setInterval() call
     void detachInterrupt()
     {
+      if (_timerNo < MAX_ESP32_NUM_TIMERS)
+      {
 #if USING_ESP32_C3_TIMERINTERRUPT
-      timer_group_intr_disable(_timerGroup, TIMER_INTR_T0);
-#else    
-      timer_group_intr_disable(_timerGroup, (_timerIndex == 0) ? TIMER_INTR_T0 : TIMER_INTR_T1);
+        timer_group_intr_disable(_timerGroup, TIMER_INTR_T0);
+#else
+        timer_group_intr_disable(_timerGroup, (_timerIndex == 0) ? TIMER_INTR_T0 : TIMER_INTR_T1);
 #endif
+        if (_callback != NULL)
+        {
+          timer_isr_callback_remove(_timerGroup, _timerIndex);
+        }
+
+        _frequency  = 0;
+        _timerCount = 0;
+        _callback   = NULL;
+      }
     }
 
     void disableTimer()
     {
+      if (_timerNo < MAX_ESP32_NUM_TIMERS)
+      {
 #if USING_ESP32_C3_TIMERINTERRUPT
-      timer_group_intr_disable(_timerGroup, TIMER_INTR_T0);
-#else    
-      timer_group_intr_disable(_timerGroup, (_timerIndex == 0) ? TIMER_INTR_T0 : TIMER_INTR_T1);
+        timer_group_intr_disable(_timerGroup, TIMER_INTR_T0);
+#else
+        timer_group_intr_disable(_timerGroup, (_timerIndex == 0) ? TIMER_INTR_T0 : TIMER_INTR_T1);
 #endif
+      }
     }
 
-    // Duration (in milliseconds). Duration = 0 or not specified => run indefinitely
+    // (Re)start the timer with the stored configuration, keeping the callback attached
     void reattachInterrupt()
     {
+      if ( (_timerNo < MAX_ESP32_NUM_TIMERS) && (_callback != NULL) )
+      {
 #if USING_ESP32_C3_TIMERINTERRUPT
-      timer_group_intr_enable(_timerGroup, TIMER_INTR_T0);
-#else    
-      timer_group_intr_enable(_timerGroup, (_timerIndex == 0) ? TIMER_INTR_T0 : TIMER_INTR_T1);
-#endif    
+        timer_group_intr_enable(_timerGroup, TIMER_INTR_T0);
+#else
+        timer_group_intr_enable(_timerGroup, (_timerIndex == 0) ? TIMER_INTR_T0 : TIMER_INTR_T1);
+#endif
+      }
     }
 
-    // Duration (in milliseconds). Duration = 0 or not specified => run indefinitely
     void enableTimer()
     {
-#if USING_ESP32_C3_TIMERINTERRUPT
-      timer_group_intr_enable(_timerGroup, TIMER_INTR_T0);
-#else    
-      timer_group_intr_enable(_timerGroup, (_timerIndex == 0) ? TIMER_INTR_T0 : TIMER_INTR_T1);
-#endif
+      reattachInterrupt();
     }
 
-    // Just stop clock source, clear the count
+    // Stop the timer keeping the configuration, so enableTimer() / restartTimer() can resume it
     void stopTimer()
     {
-      timer_pause(_timerGroup, _timerIndex);
+      if (_timerNo < MAX_ESP32_NUM_TIMERS)
+      {
+        timer_pause(_timerGroup, _timerIndex);
+      }
     }
 
-    // Just reconnect clock source, start current count from 0
+    // Reconnect the clock source, restarting the count from 0
     void restartTimer()
     {
-      timer_set_counter_value(_timerGroup, _timerIndex , 0x00000000ULL);
-      timer_start(_timerGroup, _timerIndex);
+      if (_timerNo < MAX_ESP32_NUM_TIMERS)
+      {
+        timer_set_counter_value(_timerGroup, _timerIndex, 0x00000000ULL);
+        timer_start(_timerGroup, _timerIndex);
+      }
     }
 
     int8_t getTimer() __attribute__((always_inline))
     {
       return _timerIndex;
     };
-    
+
     int8_t getTimerGroup() __attribute__((always_inline))
     {
       return _timerGroup;

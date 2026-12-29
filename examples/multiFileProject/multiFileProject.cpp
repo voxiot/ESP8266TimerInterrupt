@@ -14,15 +14,20 @@
 ESP8266Timer ITimer;
 ESP8266_ISR_Timer ISR_Timer;
 
+volatile uint32_t timerHandlerCount    = 0;
+volatile uint32_t doingSomething0Count = 0;
+
 void IRAM_ATTR TimerHandler()
 {
   ISR_Timer.run();
-  Serial.println("TimerHandler triggered");
+
+  // Serial.print() and friends must not be called from the ISR, so just count
+  timerHandlerCount++;
 }
 
 void doingSomething0()
 {
-  Serial.println("doingSomething0 triggered");
+  doingSomething0Count++;
 }
 
 void setupISR()

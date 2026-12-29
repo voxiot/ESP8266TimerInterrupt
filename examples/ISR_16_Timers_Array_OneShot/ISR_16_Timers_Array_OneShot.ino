@@ -152,6 +152,10 @@ void doingSomething0()
 
   previousMillis = currentMillis;
 #endif
+
+  // A one-shot timer can re-arm itself from inside its own callback: its slot is already free
+  // when the callback runs. Here timer 0 (1000ms, same as TimerInterval[0]) becomes periodic
+  ISR_Timer.setTimeout(1000L, doingSomething0);
 }
 
 void doingSomething1()

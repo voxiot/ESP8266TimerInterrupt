@@ -15,7 +15,7 @@
 
 ## Table of Contents
 
-* [Important Change from v1.6.0](#Important-Change-from-v160)
+* [Important Change from v2.0.0](#Important-Change-from-v200)
 * [Why do we need this ESP8266TimerInterrupt library](#why-do-we-need-this-esp8266timerinterrupt-library)
   * [Features](#features)
   * [Why using ISR-based Hardware Timer Interrupt is better](#why-using-isr-based-hardware-timer-interrupt-is-better)
@@ -74,7 +74,7 @@
 ---
 ---
 
-### Important Change from v1.6.0
+### Important Change from v2.0.0
 
 Please have a look at [HOWTO Fix `Multiple Definitions` Linker Error](#howto-fix-multiple-definitions-linker-error)
 
@@ -848,6 +848,10 @@ Submit issues to: [ESP8266TimerInterrupt issues](https://github.com/khoih-prog/E
 12. Optimize code by using passing by `reference` instead of by `value`
 13. Add example [multiFileProject](examples/multiFileProject) to demo for multiple-file project
 14. Add example [ISR_16_Timers_Array_OneShot](examples/ISR_16_Timers_Array_OneShot) to demo how to use `one-shot ISR-based timer`
+15. Fix `ESP8266TimerInterrupt` and `ESP32TimerInterrupt` input validation, `detachInterrupt()` / `reattachInterrupt()` behavior, and nearest-tick rounding
+16. Fix `ESP8266_ISR_Timer` and `ESP32_ISR_Timer` reentrancy, nesting-safe critical sections, `delay == 0` rejection, `enableAll()` / `disableAll()` for finite timers, and zero-initialization
+17. Add host-side unit tests in [tests/host](tests/host) and PlatformIO example build scripts in [tests/pio](tests/pio)
+18. Update `multiFileProject` and `ISR_16_Timers_Array_OneShot` examples for ISR-safe `Serial.print()` usage and one-shot re-arming
 
 ---
 ---

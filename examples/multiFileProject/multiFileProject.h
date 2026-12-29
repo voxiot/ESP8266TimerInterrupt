@@ -29,4 +29,10 @@
 
 extern ESP8266_ISR_Timer ISR_Timer;  // declaration of the global variable ISRTimer
 
+// Counters incremented from the ISR context. Serial.print() must not be called from the ISR,
+// so the counters are printed from loop()
+extern volatile uint32_t timerHandlerCount;
+extern volatile uint32_t doingSomething0Count;
+extern volatile uint32_t doingSomething1Count;
+
 void setupISR();

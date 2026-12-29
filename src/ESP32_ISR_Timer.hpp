@@ -114,40 +114,42 @@ class ESP32_ISR_Timer
 
     void init();
 
-    // this function must be called inside loop()
+    // this function must be called from the hardware timer ISR (or periodically).
+    // Callbacks run in the context of the caller and may use the API (setTimeout, deleteTimer, ...)
     void IRAM_ATTR run();
 
     // Timer will call function 'callback' every 'delay' milliseconds forever
     // returns the timer number (numTimer) on success or
-    // -1 on failure (callback == NULL) or no free timers
+    // -1 on failure (callback == NULL, delay == 0) or no free timers
     int setInterval(const unsigned long& delay, const timer_callback& callback);
 
     // Timer will call function 'callback' with parameter 'param' every 'delay' milliseconds forever
     // returns the timer number (numTimer) on success or
-    // -1 on failure (callback == NULL) or no free timers
+    // -1 on failure (callback == NULL, delay == 0) or no free timers
     int setInterval(const unsigned long& delay, const timer_callback_p& callback, void* param);
 
     // Timer will call function 'callback' after 'delay' milliseconds one time
     // returns the timer number (numTimer) on success or
-    // -1 on failure (callback == NULL) or no free timers
+    // -1 on failure (callback == NULL, delay == 0) or no free timers
     int setTimeout(const unsigned long& delay, const timer_callback& callback);
 
     // Timer will call function 'callback' with parameter 'param' after 'delay' milliseconds one time
     // returns the timer number (numTimer) on success or
-    // -1 on failure (callback == NULL) or no free timers
+    // -1 on failure (callback == NULL, delay == 0) or no free timers
     int setTimeout(const unsigned long& delay, const timer_callback_p& callback, void* param);
 
     // Timer will call function 'callback' every 'delay' milliseconds 'numRuns' times
     // returns the timer number (numTimer) on success or
-    // -1 on failure (callback == NULL) or no free timers
+    // -1 on failure (callback == NULL, delay == 0) or no free timers
     int setTimer(const unsigned long& delay, const timer_callback& callback, const uint32_t& numRuns);
 
     // Timer will call function 'callback' with parameter 'param' every 'delay' milliseconds 'numRuns' times
     // returns the timer number (numTimer) on success or
-    // -1 on failure (callback == NULL) or no free timers
+    // -1 on failure (callback == NULL, delay == 0) or no free timers
     int setTimer(const unsigned long& delay, const timer_callback_p& callback, void* param, const uint32_t& numRuns);
 
-    // updates interval of the specified timer
+    // updates interval of the specified timer. Returns false if numTimer is invalid, the slot is
+    // free or delay == 0
     bool changeInterval(const uint8_t& numTimer, const unsigned long& delay);
 
     // destroy the specified timer
@@ -187,17 +189,12 @@ class ESP32_ISR_Timer
     };
 
   private:
-    // deferred call constants
-#define TIMER_DEFCALL_DONTRUN   0       // don't call the callback function
-#define TIMER_DEFCALL_RUNONLY   1       // call the callback function but don't delete the timer
-#define TIMER_DEFCALL_RUNANDDEL 2       // call the callback function and delete the timer
-
     // low level function to initialize and enable a new timer
     // returns the timer number (numTimer) on success or
-    // -1 on failure (f == NULL) or no free timers
+    // -1 on failure (f == NULL, delay == 0) or no free timers
     int8_t setupTimer(const unsigned long& delay, void* callback, void* param, bool hasParam, const uint32_t& numRuns) ;
 
-    // find the first available slot
+    // find the first available slot. Must be called with timerMux held (inside a critical section)
     int8_t findFirstFreeSlot();
 
     typedef struct 
@@ -210,7 +207,6 @@ class ESP32_ISR_Timer
       uint32_t      maxNumRuns;         // number of runs to be executed
       uint32_t      numRuns;            // number of executed runs
       bool          enabled;            // true if enabled
-      unsigned      toBeCalled;         // deferred function call (sort of) - N.B.: only used in run()
     } timer_t;
 
     volatile timer_t timer[MAX_NUMBER_TIMERS];

@@ -107,40 +107,42 @@ class ESP8266_ISR_Timer
 
     void IRAM_ATTR init();
 
-    // this function must be called inside loop()
+    // this function must be called from the hardware timer ISR (or periodically).
+    // Callbacks run in the context of the caller and may use the API (setTimeout, deleteTimer, ...)
     void IRAM_ATTR run();
 
     // Timer will call function 'f' every 'd' milliseconds forever
     // returns the timer number (numTimer) on success or
-    // -1 on failure (f == NULL) or no free timers
+    // -1 on failure (f == NULL, d == 0) or no free timers
     int IRAM_ATTR setInterval(const unsigned long& d, const timer_callback& f);
 
     // Timer will call function 'f' with parameter 'p' every 'd' milliseconds forever
     // returns the timer number (numTimer) on success or
-    // -1 on failure (f == NULL) or no free timers
+    // -1 on failure (f == NULL, d == 0) or no free timers
     int IRAM_ATTR setInterval(const unsigned long& d, const timer_callback_p& f, void* p);
 
     // Timer will call function 'f' after 'd' milliseconds one time
     // returns the timer number (numTimer) on success or
-    // -1 on failure (f == NULL) or no free timers
+    // -1 on failure (f == NULL, d == 0) or no free timers
     int IRAM_ATTR setTimeout(const unsigned long& d, const timer_callback& f);
 
     // Timer will call function 'f' with parameter 'p' after 'd' milliseconds one time
     // returns the timer number (numTimer) on success or
-    // -1 on failure (f == NULL) or no free timers
+    // -1 on failure (f == NULL, d == 0) or no free timers
     int IRAM_ATTR setTimeout(const unsigned long& d, const timer_callback_p& f, void* p);
 
     // Timer will call function 'f' every 'd' milliseconds 'n' times
     // returns the timer number (numTimer) on success or
-    // -1 on failure (f == NULL) or no free timers
+    // -1 on failure (f == NULL, d == 0) or no free timers
     int IRAM_ATTR setTimer(const unsigned long& d, const timer_callback& f, const unsigned& n);
 
     // Timer will call function 'f' with parameter 'p' every 'd' milliseconds 'n' times
     // returns the timer number (numTimer) on success or
-    // -1 on failure (f == NULL) or no free timers
+    // -1 on failure (f == NULL, d == 0) or no free timers
     int IRAM_ATTR setTimer(const unsigned long& d, const timer_callback_p& f, void* p, const unsigned& n);
 
-    // updates interval of the specified timer
+    // updates interval of the specified timer. Returns false if numTimer is invalid, the slot is
+    // free or d == 0
     bool IRAM_ATTR changeInterval(const unsigned& numTimer, const unsigned long& d);
 
     // destroy the specified timer
@@ -181,16 +183,12 @@ class ESP8266_ISR_Timer
     };
 
   private:
-    // deferred call constants
-#define TIMER_DEFCALL_DONTRUN   0       // don't call the callback function
-#define TIMER_DEFCALL_RUNONLY   1       // call the callback function but don't delete the timer
-#define TIMER_DEFCALL_RUNANDDEL 2       // call the callback function and delete the timer
     // low level function to initialize and enable a new timer
     // returns the timer number (numTimer) on success or
-    // -1 on failure (f == NULL) or no free timers
+    // -1 on failure (f == NULL, d == 0) or no free timers
     int8_t IRAM_ATTR setupTimer(const unsigned long& d, void* f, void* p, bool h, const unsigned& n);
 
-    // find the first available slot
+    // find the first available slot. Must be called with interrupts disabled (inside a critical section)
     int8_t IRAM_ATTR findFirstFreeSlot();
 
     typedef struct 
@@ -203,7 +201,6 @@ class ESP8266_ISR_Timer
       unsigned maxNumRuns;              // number of runs to be executed
       unsigned numRuns;                 // number of executed runs
       bool enabled;                  // true if enabled
-      unsigned toBeCalled;              // deferred function call (sort of) - N.B.: only used in run()
     } timer_t;
 
     volatile timer_t timer[MAX_NUMBER_TIMERS];

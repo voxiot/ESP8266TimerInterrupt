@@ -155,37 +155,49 @@ class ESP8266TimerInterrupt
     // frequency (in hertz)
     bool setFrequency(const float& frequency, const timer_callback& callback)
     {
-      bool isOKFlag = true;
-      float minFreq = (float) TIM_CLOCK_FREQ / MAX_ESP8266_COUNT;
+      if (callback == NULL)
+      {
+        TISR_LOGERROR(F("ESP8266TimerInterrupt: callback must not be NULL"));
+
+        return false;
+      }
 
       // ESP8266 only has one usable timer1, max count is only 8,388,607. So to get longer time, we use max available 256 divider
       // Will use later if very low frequency is needed.
 
-      if (frequency < minFreq)
+      // Number of timer ticks per period, rounded to the nearest tick.
+      // Computed in double to avoid float rounding at the limits. The comparisons are also false for NaN,
+      // +/-Inf, zero and negative frequencies, so those are rejected as well.
+      double ticks = (double) TIM_CLOCK_FREQ / (double) frequency;
+
+      if ( !(ticks >= 1.0) || (ticks > (double) MAX_ESP8266_COUNT + 0.5) )
       {
-        TISR_LOGERROR3(F("ESP8266TimerInterrupt: Too long Timer, smallest frequency ="), minFreq, F(" for TIM_CLOCK_FREQ ="),
+        float minFreq = (float) TIM_CLOCK_FREQ / MAX_ESP8266_COUNT;
+
+        TISR_LOGERROR3(F("ESP8266TimerInterrupt: Invalid frequency, smallest frequency ="), minFreq, F(" for TIM_CLOCK_FREQ ="),
                        TIM_CLOCK_FREQ);
 
         return false;
       }
 
-      _frequency  = frequency;
-      _timerCount = (uint32_t) (TIM_CLOCK_FREQ / frequency);
-      _callback   = callback;
+      uint32_t timerCount = (uint32_t) (ticks + 0.5);
 
-      if ( _timerCount > MAX_ESP8266_COUNT)
+      if (timerCount > MAX_ESP8266_COUNT)
       {
-        _timerCount = MAX_ESP8266_COUNT;
-        // Flag error
-        isOKFlag = false;
+        timerCount = MAX_ESP8266_COUNT;
       }
+
+      // Only change the state and arm the hardware after everything has been validated
+      _frequency  = frequency;
+      _timerCount = timerCount;
+      _callback   = callback;
 
       // count up
       TISR_LOGWARN3(F("ESP8266TimerInterrupt: Timer _fre ="), _frequency, F(", _count ="), _timerCount);
 
       // Clock to timer (prescaler) is always 80MHz, even F_CPU is 160 MHz
 
-      timer1_attachInterrupt(callback);
+      timer1_attachInterrupt(_callback);
 
       timer1_write(_timerCount);
 
@@ -193,13 +205,20 @@ class ESP8266TimerInterrupt
       //timer1_enable(TIM_DIV256, TIM_EDGE, TIM_LOOP);
       timer1_enable(TIM_DIV, TIM_EDGE, TIM_LOOP);
 
-      return isOKFlag;
+      return true;
     }
 
     // interval (in microseconds)
     bool setInterval(const unsigned long& interval, const timer_callback& callback)
     {
-      return setFrequency((float) (1000000.0f / interval), callback);
+      if (interval == 0)
+      {
+        TISR_LOGERROR(F("ESP8266TimerInterrupt: interval in microseconds must be > 0"));
+
+        return false;
+      }
+
+      return setFrequency((float) (1000000.0 / (double) interval), callback);
     }
 
     bool attachInterrupt(const float& frequency, const timer_callback& callback)
@@ -210,12 +229,19 @@ class ESP8266TimerInterrupt
     // interval (in microseconds)
     bool attachInterruptInterval(const unsigned long& interval, const timer_callback& callback)
     {
-      return setFrequency( (float) ( 1000000.0f / interval), callback);
+      return setInterval(interval, callback);
     }
 
+    // Stop the timer and detach the callback. After this, enableTimer() / reattachInterrupt() do nothing
+    // until a new attachInterrupt() / setFrequency() / setInterval() call
     void detachInterrupt()
     {
       timer1_disable();
+      timer1_detachInterrupt();
+
+      _frequency  = 0;
+      _timerCount = 0;
+      _callback   = NULL;
     }
 
     void disableTimer()
@@ -223,10 +249,17 @@ class ESP8266TimerInterrupt
       timer1_disable();
     }
 
+    // (Re)start the timer with the stored configuration, keeping the callback attached
     void reattachInterrupt()
     {
-      if ( (_frequency > 0) && (_timerCount > 0) && (_callback != NULL) )
-        setFrequency(_frequency, _callback);
+      if ( (_timerCount > 0) && (_callback != NULL) )
+      {
+        timer1_attachInterrupt(_callback);
+
+        timer1_write(_timerCount);
+
+        timer1_enable(TIM_DIV, TIM_EDGE, TIM_LOOP);
+      }
     }
 
     void enableTimer()
@@ -234,13 +267,13 @@ class ESP8266TimerInterrupt
       reattachInterrupt();
     }
 
-    // Just stop clock source, clear the count
+    // Stop the timer keeping the configuration, so enableTimer() / restartTimer() can resume it
     void stopTimer()
     {
       timer1_disable();
     }
 
-    // Just reconnect clock source, start current count from 0
+    // Reconnect the clock source using the stored configuration
     void restartTimer()
     {
       enableTimer();

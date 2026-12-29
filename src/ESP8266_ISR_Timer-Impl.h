@@ -60,14 +60,41 @@ static inline unsigned long elapsed()
   return millis();
 }
 
+// Nesting-safe critical section helpers.
+// The timer1 ISR already runs with interrupts disabled (the ESP8266 core masks them before calling
+// the user callback), and the API can be called from inside a timer callback. So the interrupt state
+// has to be saved/restored instead of blindly enabling interrupts on exit.
+static inline uint32_t isrTimerEnterCritical()
+{
+#if defined(xt_rsil)
+  return xt_rsil(15);
+#else
+  noInterrupts();
+  return 0;
+#endif
+}
+
+static inline void isrTimerExitCritical(uint32_t savedState)
+{
+#if defined(xt_wsr_ps)
+  xt_wsr_ps(savedState);
+#else
+  (void) savedState;
+  interrupts();
+#endif
+}
+
 
 ESP8266_ISR_Timer::ESP8266_ISR_Timer()
   : numTimers (-1)
 {
+  memset((void*) timer, 0, sizeof (timer));
 }
 
 void IRAM_ATTR ESP8266_ISR_Timer::init()
 {
+  uint32_t savedState = isrTimerEnterCritical();
+
   unsigned long current_millis = millis();   //elapsed();
 
   for (uint8_t i = 0; i < MAX_NUMBER_TIMERS; i++)
@@ -77,21 +104,25 @@ void IRAM_ATTR ESP8266_ISR_Timer::init()
   }
 
   numTimers = 0;
+
+  isrTimerExitCritical(savedState);
 }
 
 
 void IRAM_ATTR ESP8266_ISR_Timer::run()
 {
-  uint8_t i;
   unsigned long current_millis;
 
   // get current time
   current_millis = millis();   //elapsed();
 
-  for (i = 0; i < MAX_NUMBER_TIMERS; i++)
+  for (uint8_t i = 0; i < MAX_NUMBER_TIMERS; i++)
   {
+    timer_callback  callback = NULL;
+    void*           param    = NULL;
+    bool            hasParam = false;
 
-    timer[i].toBeCalled = TIMER_DEFCALL_DONTRUN;
+    uint32_t savedState = isrTimerEnterCritical();
 
     // no callback == no timer, i.e. jump over empty slots
     if (timer[i].callback != NULL)
@@ -99,7 +130,7 @@ void IRAM_ATTR ESP8266_ISR_Timer::run()
       // is it time to process this timer ?
       // see http://arduino.cc/forum/index.php/topic,124048.msg932592.html#msg932592
 
-      if ((current_millis - timer[i].prev_millis) >= timer[i].delay)
+      if ( (timer[i].delay > 0) && ((current_millis - timer[i].prev_millis) >= timer[i].delay) )
       {
         unsigned long skipTimes = (current_millis - timer[i].prev_millis) / timer[i].delay;
         // update time
@@ -108,40 +139,54 @@ void IRAM_ATTR ESP8266_ISR_Timer::run()
         // check if the timer callback has to be executed
         if (timer[i].enabled)
         {
+          bool runOnce = false;
+          bool lastRun = false;
+
           // "run forever" timers must always be executed
           if (timer[i].maxNumRuns == TIMER_RUN_FOREVER)
           {
-            timer[i].toBeCalled = TIMER_DEFCALL_RUNONLY;
+            runOnce = true;
           }
           // other timers get executed the specified number of times
           else if (timer[i].numRuns < timer[i].maxNumRuns)
           {
-            timer[i].toBeCalled = TIMER_DEFCALL_RUNONLY;
+            runOnce = true;
             timer[i].numRuns++;
 
             // after the last run, delete the timer
             if (timer[i].numRuns >= timer[i].maxNumRuns)
             {
-              timer[i].toBeCalled = TIMER_DEFCALL_RUNANDDEL;
+              lastRun = true;
+            }
+          }
+
+          if (runOnce)
+          {
+            callback = (timer_callback) timer[i].callback;
+            param    = timer[i].param;
+            hasParam = timer[i].hasParam;
+
+            // Free the slot before invoking the callback, so a one-shot callback can re-arm itself
+            // into the same slot. deleteTimer() is nesting-safe because the interrupt state is saved/restored.
+            if (lastRun)
+            {
+              deleteTimer(i);
             }
           }
         }
       }
     }
-  }
 
-  for (i = 0; i < MAX_NUMBER_TIMERS; i++)
-  {
-    if (timer[i].toBeCalled == TIMER_DEFCALL_DONTRUN)
-      continue;
+    isrTimerExitCritical(savedState);
 
-    if (timer[i].hasParam)
-      (*(timer_callback_p)timer[i].callback)(timer[i].param);
-    else
-      (*(timer_callback)timer[i].callback)();
-
-    if (timer[i].toBeCalled == TIMER_DEFCALL_RUNANDDEL)
-      deleteTimer(i);
+    // Invoke the callback outside the critical section, so callbacks can safely use the API
+    if (callback != NULL)
+    {
+      if (hasParam)
+        (*(timer_callback_p) callback)(param);
+      else
+        (*callback)();
+    }
   }
 }
 
@@ -172,34 +217,37 @@ int8_t IRAM_ATTR ESP8266_ISR_Timer::findFirstFreeSlot()
 
 int8_t IRAM_ATTR ESP8266_ISR_Timer::setupTimer(const unsigned long& d, void* f, void* p, bool h, const unsigned& n)
 {
-  int freeTimer;
+  // A zero delay would make run() divide by zero, and a NULL callback has nothing to run
+  if ( (f == NULL) || (d == 0) )
+  {
+    return -1;
+  }
 
   if (numTimers < 0)
   {
     init();
   }
 
+  int8_t freeTimer = -1;
+
+  uint32_t savedState = isrTimerEnterCritical();
+
   freeTimer = findFirstFreeSlot();
 
-  if (freeTimer < 0)
+  if (freeTimer >= 0)
   {
-    return -1;
+    timer[freeTimer].delay = d;
+    timer[freeTimer].callback = f;
+    timer[freeTimer].param = p;
+    timer[freeTimer].hasParam = h;
+    timer[freeTimer].maxNumRuns = n;
+    timer[freeTimer].enabled = true;
+    timer[freeTimer].prev_millis = elapsed();
+
+    numTimers++;
   }
 
-  if (f == NULL)
-  {
-    return -1;
-  }
-
-  timer[freeTimer].delay = d;
-  timer[freeTimer].callback = f;
-  timer[freeTimer].param = p;
-  timer[freeTimer].hasParam = h;
-  timer[freeTimer].maxNumRuns = n;
-  timer[freeTimer].enabled = true;
-  timer[freeTimer].prev_millis = elapsed();
-
-  numTimers++;
+  isrTimerExitCritical(savedState);
 
   return freeTimer;
 }
@@ -237,21 +285,28 @@ int IRAM_ATTR ESP8266_ISR_Timer::setTimeout(const unsigned long& d, const timer_
 
 bool IRAM_ATTR ESP8266_ISR_Timer::changeInterval(const unsigned& numTimer, const unsigned long& d)
 {
-  if (numTimer >= MAX_NUMBER_TIMERS)
+  // d == 0 would make run() divide by zero
+  if ( (numTimer >= MAX_NUMBER_TIMERS) || (d == 0) )
   {
     return false;
   }
+
+  bool result = false;
+
+  uint32_t savedState = isrTimerEnterCritical();
 
   // Updates interval of existing specified timer
   if (timer[numTimer].callback != NULL)
   {
     timer[numTimer].delay = d;
     timer[numTimer].prev_millis = elapsed();
-    return true;
+    result = true;
   }
 
+  isrTimerExitCritical(savedState);
+
   // false return for non-used numTimer, no callback
-  return false;
+  return result;
 }
 
 void IRAM_ATTR ESP8266_ISR_Timer::deleteTimer(const unsigned& timerId)
@@ -261,15 +316,11 @@ void IRAM_ATTR ESP8266_ISR_Timer::deleteTimer(const unsigned& timerId)
     return;
   }
 
-  // nothing to delete if no timers are in use
-  if (numTimers == 0)
-  {
-    return;
-  }
+  uint32_t savedState = isrTimerEnterCritical();
 
-  // don't decrease the number of timers if the
-  // specified slot is already empty
-  if (timer[timerId].callback != NULL)
+  // nothing to delete if no timers are in use, and don't decrease the number of timers
+  // if the specified slot is already empty
+  if ( (numTimers > 0) && (timer[timerId].callback != NULL) )
   {
     memset((void*) &timer[timerId], 0, sizeof (timer_t));
     timer[timerId].prev_millis = elapsed();
@@ -277,6 +328,8 @@ void IRAM_ATTR ESP8266_ISR_Timer::deleteTimer(const unsigned& timerId)
     // update number of timers
     numTimers--;
   }
+
+  isrTimerExitCritical(savedState);
 }
 
 
@@ -288,7 +341,11 @@ void IRAM_ATTR ESP8266_ISR_Timer::restartTimer(const unsigned& numTimer)
     return;
   }
 
+  uint32_t savedState = isrTimerEnterCritical();
+
   timer[numTimer].prev_millis = elapsed();
+
+  isrTimerExitCritical(savedState);
 }
 
 
@@ -299,7 +356,13 @@ bool IRAM_ATTR ESP8266_ISR_Timer::isEnabled(const unsigned& numTimer)
     return false;
   }
 
-  return timer[numTimer].enabled;
+  uint32_t savedState = isrTimerEnterCritical();
+
+  bool enabled = timer[numTimer].enabled;
+
+  isrTimerExitCritical(savedState);
+
+  return enabled;
 }
 
 
@@ -310,7 +373,15 @@ void IRAM_ATTR ESP8266_ISR_Timer::enable(const unsigned& numTimer)
     return;
   }
 
-  timer[numTimer].enabled = true;
+  uint32_t savedState = isrTimerEnterCritical();
+
+  // Only timers with a callback assigned (used) can be enabled
+  if (timer[numTimer].callback != NULL)
+  {
+    timer[numTimer].enabled = true;
+  }
+
+  isrTimerExitCritical(savedState);
 }
 
 
@@ -321,31 +392,46 @@ void IRAM_ATTR ESP8266_ISR_Timer::disable(const unsigned& numTimer)
     return;
   }
 
-  timer[numTimer].enabled = false;
+  uint32_t savedState = isrTimerEnterCritical();
+
+  if (timer[numTimer].callback != NULL)
+  {
+    timer[numTimer].enabled = false;
+  }
+
+  isrTimerExitCritical(savedState);
 }
 
 void IRAM_ATTR ESP8266_ISR_Timer::enableAll()
 {
+  uint32_t savedState = isrTimerEnterCritical();
+
   // Enable all timers with a callback assigned (used)
   for (uint8_t i = 0; i < MAX_NUMBER_TIMERS; i++)
   {
-    if (timer[i].callback != NULL && timer[i].numRuns == TIMER_RUN_FOREVER)
+    if (timer[i].callback != NULL)
     {
       timer[i].enabled = true;
     }
   }
+
+  isrTimerExitCritical(savedState);
 }
 
 void IRAM_ATTR ESP8266_ISR_Timer::disableAll()
 {
+  uint32_t savedState = isrTimerEnterCritical();
+
   // Disable all timers with a callback assigned (used)
   for (uint8_t i = 0; i < MAX_NUMBER_TIMERS; i++)
   {
-    if (timer[i].callback != NULL && timer[i].numRuns == TIMER_RUN_FOREVER)
+    if (timer[i].callback != NULL)
     {
       timer[i].enabled = false;
     }
   }
+
+  isrTimerExitCritical(savedState);
 }
 
 void IRAM_ATTR ESP8266_ISR_Timer::toggle(const unsigned& numTimer)
@@ -355,13 +441,26 @@ void IRAM_ATTR ESP8266_ISR_Timer::toggle(const unsigned& numTimer)
     return;
   }
 
-  timer[numTimer].enabled = !timer[numTimer].enabled;
+  uint32_t savedState = isrTimerEnterCritical();
+
+  if (timer[numTimer].callback != NULL)
+  {
+    timer[numTimer].enabled = !timer[numTimer].enabled;
+  }
+
+  isrTimerExitCritical(savedState);
 }
 
 
 int8_t IRAM_ATTR ESP8266_ISR_Timer::getNumTimers()
 {
-  return numTimers;
+  uint32_t savedState = isrTimerEnterCritical();
+
+  int8_t result = numTimers;
+
+  isrTimerExitCritical(savedState);
+
+  return result;
 }
 
 #endif    // ISR_TIMER_GENERIC_IMPL_H
